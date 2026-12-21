@@ -1,0 +1,185 @@
+{
+  "version": "1.1.5",
+  "project": {
+    "name": "新一代信贷系统建设项目",
+    "prefix": "xin_xindai",
+    "subtitle": "关键任务依赖关系图 · 2026-12-25 至 2026-12-27",
+    "rule_summary": "按日期分栏、按精确开始时间(HH:MM)严格横向错位编排"
+  },
+  "input": {
+    "source": "tasks.json",
+    "format": "auto",
+    "sheet_name": null,
+    "columns": {
+      "uid": "uid",
+      "code": "code",
+      "name": "name",
+      "start": "start_str",
+      "end": "end_str",
+      "dept": "dept",
+      "sys": "sys",
+      "owner": "owner",
+      "wbs": "wbs",
+      "dur": "dur",
+      "preds": "preds",
+      "status": "status",
+      "drill": "drill",
+      "summary": "is_summary"
+    },
+    "default_dur_minutes": 30,
+    "allow_cycles": true,
+    "year_override": null
+  },
+  "dag_layout": {
+    "day_gap_x": 96,
+    "col_gap_x": 48,
+    "node_h": 54,
+    "node_min_w": 240,
+    "node_max_w": 460,
+    "day_palette": [
+      "#F8FAFC",
+      "#F3F7FC",
+      "#F7FAF8"
+    ],
+    "edge_color": "#94A3B8",
+    "cross_day_color": "#334155",
+    "cross_day_dash": "4,3",
+    "sandbox": {
+      "enabled": true,
+      "values": [
+        "沙"
+      ],
+      "fill": "#FFF7ED",
+      "stroke": "#EA580C",
+      "dash": "6,3",
+      "badge": "沙盘演练",
+      "badge_fill": "#EA580C",
+      "badge_text": "#FFFFFF",
+      "text": "#7C2D12"
+    },
+    "summary": {
+      "enabled": true,
+      "fill": "#EFF6FF",
+      "stroke": "#1D4ED8",
+      "inner_stroke": "#BFDBFE",
+      "badge": "汇总",
+      "badge_fill": "#1D4ED8",
+      "badge_text": "#FFFFFF",
+      "text": "#1E3A8A"
+    },
+    "red_flag": {
+      "enabled": true,
+      "radius": 8,
+      "stroke": "#DC2626",
+      "fill": "#FEF2F2",
+      "dash": "2,2",
+      "completed_fill": "#DC2626",
+      "completed_stroke": "#991B1B"
+    }
+  },
+  "wall_print_html": {
+    "dpi": 96,
+    "banner_height": 76,
+    "legend_height": 54,
+    "banner_bg": "#1E3A5F",
+    "legend_text": "实线：同日依赖 ｜ 虚线：跨日依赖 ｜ 左侧红圈：贴红旗/打钩标记进度 ｜ 橙色虚线胶囊：沙盘演练任务 ｜ 蓝色双框胶囊：摘要汇总项 ｜ 建议按矢量等比放大喷绘"
+  },
+  "phase_b": {
+    "pages": 18,
+    "header_height_mm": 20.0,
+    "rows": 1,
+    "paper": "A3",
+    "paper_size": null,
+    "orientation": "landscape",
+    "unit_w": null,
+    "unit_h": null,
+    "band_mode": "auto",
+    "band_top": null,
+    "band_bottom": null,
+    "band_top_pad": 0.0,
+    "band_bottom_pad": 6.0,
+    "overlap_units": 0.0,
+    "side_mm": 4.0,
+    "side_mm_y": 0.0,
+    "accent": "#1C4FDB",
+    "header": {
+      "title": "{project_name} · 关键任务依赖图",
+      "subtitle": "{subtitle}",
+      "label": "第 {i} 幅 / 共 {n} 幅",
+      "note": "区间 {u0:.0f}–{u1:.0f} ({pct}%)",
+      "legend": "图例：同日实线 / 跨日虚线 / 胶囊左侧红圈贴红旗"
+    },
+    "footer": {
+      "left": "← 接第 {prev} 幅",
+      "center": "沿时间轴自左向右拼接 · {paper} · 比例一致",
+      "right": "接第 {next} 幅 →",
+      "first_left": "← 起点",
+      "last_right": "终点 →"
+    },
+    "font": null,
+    "font_bold": null,
+    "preview_count": 3,
+    "preview_dpi": 100
+  },
+  "verify": {
+    "size_tol_mm": 0.6,
+    "min_ink_ratio": 0.005,
+    "preview_dpi": 90
+  },
+  "output": {
+    "work_dir": "work",
+    "out_dir": ".",
+    "version_tag": ""
+  },
+  "print": {
+    "enabled": true,
+    "bleed_mm": 3.0,
+    "preview_dpi": 24.0,
+    "title": "{project_name} · 关键任务依赖图 · 整幅印刷稿",
+    "author": "plan-dag-wall-print",
+    "keywords": "关键任务依赖图,大幅面打印,上墙",
+    "check_words": [
+      "汇总",
+      "沙盘演练"
+    ],
+    "expect_year": null,
+    "materials": [
+      {
+        "scene": "室内长期张贴（会议室／指挥中心墙面）",
+        "material": "背胶写真纸或 PP 合成纸 110–150 g",
+        "finish": "覆水性哑光膜"
+      },
+      {
+        "scene": "室内短期上墙（演练期间临时张贴）",
+        "material": "背胶写真纸",
+        "finish": "覆哑光膜"
+      },
+      {
+        "scene": "户外／走廊、有潮气或需反复卷放",
+        "material": "PP 合成纸或车贴",
+        "finish": "覆哑光膜，必要时覆光膜防刮"
+      },
+      {
+        "scene": "需钉挂或挂轴",
+        "material": "油画布／灯箱布",
+        "finish": "四边包边打孔，注意颜色略偏深"
+      }
+    ],
+    "segments": {
+      "overlap_mm": 10.0,
+      "device_widths_mm": [
+        1500.0,
+        1050.0
+      ]
+    },
+    "spec": {
+      "enabled": true,
+      "subtitle_note": "整幅单页",
+      "contact_blank": true,
+      "task_count": null,
+      "edge_count": null,
+      "summary_count": null,
+      "sandbox_count": null
+    }
+  }
+}

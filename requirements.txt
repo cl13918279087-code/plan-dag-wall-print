@@ -1,0 +1,9 @@
+# plan-dag-wall-print 运行依赖
+#
+# 适用：V1.1.5（含 Phase C 整幅印制交稿）
+# Python：3.10 及以上（脚本使用 typing + f-string，不含 3.11+ 专有语法）
+# 浏览器：渲染阶段需要本机安装 Chrome 或 Edge（headless 出图），可用 --browser 指定绝对路径
+# 字体：Windows 默认使用 C:\Windows\Fonts\msyh.ttc（微软雅黑），其他平台见 references/troubleshooting.md
+#
+pymupdf>=1.23.0
+reportlab>=4.0.0

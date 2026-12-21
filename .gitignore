@@ -1,1 +1,35 @@
-# placeholder
+# 运行产物与缓存
+projects/
+work/
+output/
+cache/
+tmp/
+_preview/
+_pv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 生成物（体积大，不入库）
+*.pdf
+*.png
+*.jpg
+*.xlsx
+*.docx
+*.pptx
+*.zip
+
+# 本地配置与密钥
+config.json
+config.mac.json
+.env
+*.local.json
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
