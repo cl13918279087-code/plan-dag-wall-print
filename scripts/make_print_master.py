@@ -47,7 +47,14 @@ def main() -> int:
     if not src_path.is_file():
         print(f"[err] 源文件不存在: {src_path}", file=sys.stderr)
         return 2
-    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print("[error] cannot create output directory %r: %s" % (str(out_path.parent), exc),
+              file=sys.stderr)
+        print("[error] check that the target drive exists and is writable "
+              "(network drives must be mapped first)", file=sys.stderr)
+        return 2
 
     src = pymupdf.open(str(src_path))
     if src.page_count != 1:
@@ -88,8 +95,16 @@ def main() -> int:
             "keywords": args.keywords,
         }
     )
-    doc.save(str(out_path), garbage=4, deflate=True, clean=True)
-    doc.close()
+    try:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        doc.save(str(out_path), garbage=4, deflate=True, clean=True)
+    except OSError as exc:
+        print("[error] cannot write %s: %s" % (out_path, exc), file=sys.stderr)
+        print("[error] check that the target drive exists, is writable, and the file is not open "
+              "in another application", file=sys.stderr)
+        raise SystemExit(2)
+    finally:
+        doc.close()
 
     # ---- 复核 ----
     chk = pymupdf.open(str(out_path))
@@ -118,10 +133,14 @@ def main() -> int:
 
     if args.preview:
         pv = pathlib.Path(args.preview)
-        pv.parent.mkdir(parents=True, exist_ok=True)
-        pix = p.get_pixmap(dpi=int(round(args.preview_dpi)))
-        pix.save(str(pv))
-        print(f"[preview] {pv} {pix.width}x{pix.height}px {pv.stat().st_size}B")
+        try:
+            pv.parent.mkdir(parents=True, exist_ok=True)
+            pix = p.get_pixmap(dpi=int(round(args.preview_dpi)))
+            pix.save(str(pv))
+            print(f"[preview] {pv} {pix.width}x{pix.height}px {pv.stat().st_size}B")
+        except OSError as exc:
+            print("[error] cannot write preview %s: %s" % (pv, exc), file=sys.stderr)
+            ok = False
     chk.close()
     src.close()
     print("[result]", "OK" if ok else "CHECK")

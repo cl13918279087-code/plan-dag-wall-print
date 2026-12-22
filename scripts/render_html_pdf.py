@@ -40,13 +40,26 @@ CANDIDATES = [
 ]
 
 
+BROWSER_ENV_VARS = ("PLAN_DAG_BROWSER", "CHROME_PATH", "BROWSER_PATH")
+
+
 def find_browser(explicit=None):
-    if explicit and os.path.exists(explicit):
-        return explicit
+    """Resolve a Chromium-based browser: explicit arg > env var > known paths."""
+    explicit = explicit or next((os.environ.get(k) for k in BROWSER_ENV_VARS if os.environ.get(k)), None)
+    if explicit:
+        if os.path.exists(explicit):
+            return explicit
+        raise SystemExit(
+            f"browser not found: {explicit}; pass a valid --browser <path> "
+            f"or set PLAN_DAG_BROWSER/CHROME_PATH")
     for c in CANDIDATES:
         if os.path.exists(c):
             return c
-    raise SystemExit("no Chrome/Edge found; pass --browser <path>")
+    raise SystemExit(
+        "no Chrome/Edge found. Searched: %s. Install Google Chrome "
+        "(https://www.google.com/chrome/) or Microsoft Edge, then rerun; or set "
+        "PLAN_DAG_BROWSER / CHROME_PATH to the executable, or pass --browser <path>."
+        % "; ".join(CANDIDATES))
 
 
 def parse_html(path):

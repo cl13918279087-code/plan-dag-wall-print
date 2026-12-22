@@ -1,5 +1,5 @@
 {
-  "version": "1.1.5",
+  "version": "1.2.1",
   "project": {
     "name": "新一代信贷系统建设项目",
     "prefix": "xin_xindai",
@@ -124,12 +124,15 @@
   "verify": {
     "size_tol_mm": 0.6,
     "min_ink_ratio": 0.005,
-    "preview_dpi": 90
+    "preview_dpi": 90,
+    "strict_topology": false,
+    "report_json": "verify_report.json"
   },
   "output": {
     "work_dir": "work",
     "out_dir": ".",
-    "version_tag": ""
+    "version_tag": "",
+    "manifest_file": "manifest.json"
   },
   "print": {
     "enabled": true,

@@ -1,0 +1,70 @@
+# CHANGELOG
+
+本文件记录 `plan-dag-wall-print` 技能包的能力变更、修复与**能力回退**。
+
+## V1.2.2（2026-12-22）稳健性与可追溯性修复
+
+修复来源：V1.2.1 验收测试 367 条用例中 36 条失败所归并的 8 类缺陷（D1–D8）。
+
+### 新增能力
+
+1. **manifest 全链路追溯**（D2）
+   - 新增 `generated_at`（带时区）、`config_sha256`、`inputs`（`tasks` / `config` / `config_path`）。
+   - 新增 `config` 配置快照、`environment`（Python / 平台 / pymupdf / reportlab / openpyxl / 浏览器）。
+   - 新增 `task_count` / `edge_count` / `canvas_w`，以及 `output`（纸型、页数、出血）。
+   - `artifacts` 改为登记全链路产物（含 `dag_html`、`wall_pdf`、`print_master_pdf`、`print_spec_pdf`、`print_note_md`、`verify_json`），并新增 `artifacts_sha256`（路径 + 字节数 + SHA256）。
+   - 新增 `pipeline.py --stage verify-manifest`：逐项校验产物存在性、字节数与 SHA256，并报告 out 目录多余文件。
+2. **PDF 校验器能力补全**（D3，`verify_pdf.py`）
+   - 支持位置参数 `verify_pdf.py <out.pdf> [<title>]`。
+   - 非法 PDF / 文件不存在改为友好报错 + `RESULT: ISSUES:`，不再抛裸 traceback。
+   - `--expect-title` 支持重复传入或逗号分隔多关键字，并输出每关键字逐页命中统计。
+   - 新增字符数统计（逐页 + 合计）、文本块越界（overflow）统计与 `--overflow-mm` 容差。
+   - 新增字体嵌入检测：未嵌入字体以 `[warn]` 报出，`RESULT` 行附 `fonts embedded x/y`。
+   - 新增 `--out-dir` / `--expect-files` / `--manifest`：校验交付目录的缺失与多余文件。
+   - `--json` 输出扩展：`chars`/`char_total`/`overflow`/`overflow_pages`/`fonts`/`fonts_non_embedded`/`title_hits`/`out_dir`。
+3. **分幅几何一致性**（D7，`split_wall_pdf.py`）
+   - 新增 `--fit-width-mm`：以成品宽反推缩放比，保证 `页数 × 单页内容宽 = 整幅成品宽`（12 页由累积 4944.0mm 偏差收敛到 4493.01mm）。
+   - 新增 `--device-widths W1,W2,...`：按宽度比例分配 unit 区间，支持不等宽分幅；与 `--pages` 冲突时报错。
+   - 输出 JSON 新增 `content_mm_pages` / `total_width_mm` / `fit_width_mm` / `device_widths_mm` / `scale_pt_per_unit`。
+   - 输出路径含 Windows 保留字符或不可写时返回退出码 2 并给出中文提示，不再抛裸 traceback。
+4. **交付文档补齐**（D8）
+   - `pipeline.py --stage phase-c` 新增生成 `*-印制说明.md`（成品/出血尺寸、分幅页数、拼接与打印说明、产物清单），并登记进 manifest。
+5. **环境自检可操作化**（D4）
+   - `doctor` 报告新增 `suggestions` / `missing_dependencies` / `python_ok` / `browser_error`；任一依赖缺失或缺少字体/浏览器时返回码改为 1，并在 stderr 输出中英文 `[doctor] action:` 建议（含 `pip install ...`）。
+   - `render_html_pdf.find_browser` 支持 `PLAN_DAG_BROWSER` / `CHROME_PATH` / `BROWSER_PATH` 环境变量覆盖，失败时列出全部候选路径与安装指引。
+   - 新增 Python 3.10+ 版本守卫 `require_python()`（`_config_util`），`pipeline.py` 与 `build_dag_html.py` 入口均已接线，低版本返回退出码 3。
+6. **配置颜色校验**（D5）
+   - `_config_util.validate_colors` 递归扫描颜色键，非法值（如 `#ZZZ`、空串）在配置期告警并回退默认色。
+   - `svg_renderer` 渲染期统一走 `safe_color` 兜底，空串不再透传为 `fill=""`。
+
+### 修复
+
+- **D1** `layout_engine` 环检测由递归三色 DFS 改为显式栈迭代实现，单链千级任务不再触发 `RecursionError`。
+- **D6** `html_packager` 内联 `const DATA` 的 JSON 将 `<` 转义为 `\u003c`，避免 `</script>` 提前闭合（结构性 XSS 隐患）。
+- 任务节点 `<g class="node">` 内新增 `<title>` 悬浮提示（编号 / 名称 / 部门 / 时间）。
+
+7. **设备分段 PDF**（`pipeline.py`）
+   - `print.device_widths_mm`（或 `segments.device_widths`）非空时，自动按每个设备幅宽把整幅稿水平切成 N 段单页 PDF，命名 `{prefix}{vtag}-分段-{宽度}mm-{段数}段.pdf`，供外协分段输出。
+   - 同一幅宽清单同时透传给 `make_print_spec.py --device-widths`，说明书中的分幅对照表与实际切段保持一致。
+8. **阶段错误可观测**（`pipeline.py`）
+   - `run_cmd` 统一捕获子阶段失败，回显子进程 `stdout`/`stderr` 末 12 行后以子进程退出码结束进程，不再抛裸 `CalledProcessError` traceback。
+   - capture 模式下成功时也回显子进程 `stderr`，`[warn]` 消息不再被吞掉。
+9. **写入失败友好报错**
+   - `make_print_master.py`：输出目录不可创建 / 文件不可写 / 预览图写入失败时输出 `[error] cannot write ...` 与排查提示，返回码 2；预览失败不再中断主稿产出。
+   - `pipeline.py`：`out_dir` / `work_dir` 创建失败时输出 `[error] cannot create ...`，返回码 2。
+
+### 能力回退（重要）
+
+1. **Phase B 不再自动校验标题关键字**：`verify_pdf.py` 仅在显式传入 `--expect-title`（或配置 `phase_b.header.title`）时校验标题；未传则跳过，不再隐式推导后逐页强制断言。需要标题校验的调用方请显式传参或在配置中写明 `phase_b.header.title`。
+2. **overlap 语义为「贴边重叠带」**：`--overlap-units` 在 `--fit-width-mm` 模式下叠加在页内容框左右两侧，`total_width_mm` 统计核心宽度（不含重叠带），拼接总宽仍等于成品宽。
+3. **manifest 结构升级不向后兼容**：`artifacts` 键集合由 4 条扩为全链路 10 条，读取方若硬编码键数量或键名需同步调整；`version` 字段由 `1.2.1` 变为 `1.2.2`。
+
+### 兼容性说明
+
+- 命令行参数全部向后兼容（`--pdf` / `--pages` 仍可用，位置参数为新增用法）。
+- 未传 `--fit-width-mm` 时保留旧几何（`content_w = min(avail_w, avail_h*aspect)`），行为与 V1.2.1 一致。
+- `split_wall_pdf.py` 未传 `--fit-width-mm` 且能从整幅稿读取页面宽时，默认以成品宽为拼接总宽；`unit_w` / `unit_h` 缺失时按源页尺寸推导并 `[warn]` 提示，不再静默错算。
+
+## V1.2.1
+
+- 引入 `manifest.json` 阶段契约、`--stage doctor`、`validate_config` 下沉、Phase A 四模块拆分、配置样例补齐。详见 `V1.2.1-升级说明`。

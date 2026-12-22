@@ -2,7 +2,9 @@
 
 投产计划 → 关键任务依赖图 → 上墙拼接打印稿 → 整幅印制交稿。一条参数化流水线，三个阶段，纯矢量输出。
 
-版本：**V1.1.5**　归属：BUCON　作者：li.chen56@gientech.com
+版本：**V1.2.2**　归属：BUCON　作者：li.chen56@gientech.com
+
+变更记录见 [CHANGELOG.md](CHANGELOG.md)；V1.2.2 含 3 条能力回退，升级前务必阅读。
 
 ## 这套东西解决什么问题
 
@@ -44,21 +46,33 @@ references/
   print-handoff.md           Phase C 全流程口径、印厂约束与自检清单
   troubleshooting.md         字体回退、Chrome 路径、常见报错
 scripts/
-  pipeline.py                三阶段编排入口（--stage phase-a|phase-b|phase-c|all）
-  build_dag_html.py          Phase A：布局计算 + 生成交互版/上墙版 HTML
+  pipeline.py                阶段编排入口（--stage phase-a|phase-b|phase-c|all|doctor|verify-manifest）
+  build_dag_html.py          Phase A 门面：串联下面四个模块并落 HTML
+  io_loader.py               Phase A-1：读 JSON/CSV/XLSX、列映射、年份校正、时间解析
+  layout_engine.py           Phase A-2：拓扑排序、严格错位布局、环检测（迭代实现，无递归上限）
+  svg_renderer.py            Phase A-3：节点/连线/泳道矢量绘制，颜色兜底
+  html_packager.py           Phase A-4：拼装交互版与上墙版 HTML（内联 DATA 转义 <）
   render_html_pdf.py         Phase B-1：headless 浏览器渲染整页 PDF
   probe_layout.py            Phase B-2：标定画布单位与实际 pt 比例
-  split_wall_pdf.py          Phase B-3：按纸张规格切片，自动探测内容带
-  verify_pdf.py              Phase B-4：页数/尺寸/墨迹覆盖率校验
+  split_wall_pdf.py          Phase B-3：按纸张规格切片，自动探测内容带，支持不等宽设备分幅
+  verify_pdf.py              Phase B-4：页数/尺寸/墨迹/字符/溢出/字体嵌入/目录一致性校验
   make_print_master.py       Phase C-1：加出血、纯矢量置入、零丢字自检
   make_print_spec.py         Phase C-2：生成《印制交稿说明》PDF
-  _config_util.py            配置读取与默认值合并
+  _config_util.py            配置读取、默认值合并、颜色校验、Python 版本守卫
+CHANGELOG.md                 版本变更记录（含能力回退声明）
 docs/
   使用手册-BUCON.md          面向业务同事的操作手册
+  验收测试报告-V1.2.2.md      A–M 十三个模块 367 条用例的验收结论与修复清单
+  验收测试汇总-V1.2.2.json    机器可读的验收统计（各模块通过/失败/待确认）
+  数字员工上线测试报告-BUCON.xlsx 按标准模板填制的上线测试报告
+  测试方案-V1.2.1.md          V1.2.1 测试方案与用例组织
+  测试用例库-V1.2.1.xlsx      V1.2.1 用例库（可评测与留档）
+  测试方案及用例集-V1.2.xlsx  按模块归并的方案与用例集
+  升级说明-V1.2.1.md          V1.2.0 → V1.2.1 升级说明
+  agent.json                 数字员工定义（投产计划关键任务展板规划师，V1.2.2 口径）
   印制交稿说明-4713x209mm.md 实际项目的交稿说明样例（Markdown 版）
   印刷厂交稿说明-4707x203mm.md 上一版交稿说明样例
   mac验证说明.md             macOS 侧验证包说明
-  agent.json                 数字员工配置样例
   修复补丁/                  P-01 依赖声明、P-02 字体回退及补丁脚本
 ```
 
@@ -83,6 +97,16 @@ python scripts/pipeline.py --config config.json --stage all
 python scripts/pipeline.py --config config.json --stage phase-a
 python scripts/pipeline.py --config config.json --stage phase-b --pages 12
 python scripts/pipeline.py --config config.json --stage phase-c
+
+# 4. 环境自检（缺依赖/字体/浏览器时返回码 1 并给出安装建议）
+python scripts/pipeline.py --config config.json --stage doctor
+
+# 5. 产物一致性校验（对账 manifest 中的字节数与 SHA256）
+python scripts/pipeline.py --config config.json --stage verify-manifest
+
+# 6. 成品 PDF 校验（页数/尺寸/字符/溢出/字体嵌入/目录）
+python scripts/verify_pdf.py "out/xindai_yL-上墙打印稿-A3-12页.pdf" --pages 12 \
+  --out-dir out --manifest work/manifest.json --json work/verify.json
 ```
 
 注意：`print` 段必须在 config 中显式写入，缺失时 `phase-c` 会直接跳过而不报错。
@@ -95,6 +119,8 @@ python scripts/pipeline.py --config config.json --stage phase-c
 | V1.1.3 | 新增 `input.year_override`，源表年份写错时只校正年份、保留月日时刻 |
 | V1.1.4 | 汇总项不再丢弃，作为真实节点参与布局（深蓝双框 + 右上角"汇总"标签） |
 | V1.1.5 | 新增 Phase C 整幅印制交稿：出血整幅稿 + 交稿说明 PDF + 纯矢量/零丢字自检 |
+| V1.2.1 | 门面与四模块合并为单一入口；文档与配置模板整理 |
+| V1.2.2 | 修复 D1–D8：布局环检测改迭代（无递归上限）、manifest 全链路追溯（config 快照/环境/产物 SHA256/`--stage verify-manifest`）、`verify_pdf` 能力重写（多关键字命中/字符与溢出统计/字体嵌入/目录校验）、`doctor` 可操作化（安装建议 + 缺失依赖返回码 1 + Python 3.10 守卫）、配置颜色校验与回退、内联 DATA 转义 `<`、分幅几何按成品宽反推（`--fit-width-mm`）与不等宽设备分幅（`--device-widths`）、新增设备分段 PDF 与《印制说明.md》 |
 
 ## 已验证的实跑数据
 
@@ -102,12 +128,14 @@ python scripts/pipeline.py --config config.json --stage phase-c
 
 | 指标 | 结果 |
 | --- | --- |
-| 画布 | 17,792 px 宽，766 px 高 |
-| 整页渲染 | 13,344 × 575 pt = 4,707.47 × 202.86 mm |
-| 整幅含出血 | 4,713.47 × 208.86 mm，585,853 B，位图 0 个，字符 4,169 零丢字 |
-| A3 分幅 | 12 页，每页 420 × 297 mm |
-| 交稿说明 | 2 页 A4，文本越界块 0 |
-| 单页宽度上限 | 14,400 pt（5,080 mm），超限须分幅 |
+| 画布 | 16,982 px 宽，738 px 高 |
+| 整页渲染 | 4,493.01 × 195.07 mm（整幅稿 PDF 580,011 B） |
+| 整幅含 3 mm 出血 | 4,499.01 × 201.07 mm |
+| A3 分幅 | 12 页，每页 374.42 × 161.58 mm，拼接总宽 4,493.01 mm |
+| 字体嵌入 | 48/48（分幅稿）、2/2（整幅稿） |
+| 交稿说明 | A4《印制交稿说明》PDF + `印制说明.md` |
+| manifest | 10 个产物全部登记字节数与 SHA256，`verify-manifest` 返回 OK |
+| 性能 | phase-a 约 1 s，phase-b 约 65 s（含 manifest 快照与哈希） |
 
 ## 许可与使用范围
 

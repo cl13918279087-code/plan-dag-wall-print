@@ -128,6 +128,10 @@ def build_parser():
     ap.add_argument("--band-bottom", type=float, default=None)
     ap.add_argument("--unit-w", type=float, default=None)
     ap.add_argument("--unit-h", type=float, default=None)
+    ap.add_argument("--fit-width-mm", type=float, default=None,
+                    help="lock the stitched product width (mm); pages*content_w == this value")
+    ap.add_argument("--device-widths", default=None,
+                    help="comma separated per-page widths in mm; overrides --pages")
     ap.add_argument("--overlap-units", type=float, default=None)
     ap.add_argument("--side-mm", type=float, default=None)
     ap.add_argument("--side-mm-y", type=float, default=None, help="0 = auto fill")
@@ -231,15 +235,22 @@ def apply_auto_band(a):
             with open(a.auto_band_json, "r", encoding="utf-8-sig") as f:
                 bj = json.load(f)
         except Exception as exc:
-            raise SystemExit("cannot read --auto-band-json %s: %s" % (a.auto_band_json, exc))
+            print("[warn] cannot read --auto-band-json %s: %s; falling back to the full band"
+                  % (a.auto_band_json, exc), file=sys.stderr)
+            bj = {}
         sug = bj.get("suggest") or {}
         if a.band_top is None:
             a.band_top = sug.get("band_top_padded", sug.get("band_top"))
         if a.band_bottom is None:
             a.band_bottom = sug.get("band_bottom_padded", sug.get("band_bottom"))
         if a.band_top is None or a.band_bottom is None:
-            print("[warn] auto band json has no usable suggestion; pass --band-top/--band-bottom",
+            print("[warn] auto band json has no usable suggestion; using the full unit height",
                   file=sys.stderr)
+    if (a.band_top is None or a.band_bottom is None) and a.unit_h:
+        a.band_top = 0.0 if a.band_top is None else a.band_top
+        a.band_bottom = float(a.unit_h) if a.band_bottom is None else a.band_bottom
+        print("[warn] band not resolved; defaulted to 0..%.0f units" % a.band_bottom,
+              file=sys.stderr)
     return a
 
 
@@ -266,10 +277,8 @@ def main():
         a.preview = 0
     if a.preview_dpi is None:
         a.preview_dpi = 100
-    if a.band_top is None or a.band_bottom is None:
-        raise SystemExit("band not resolved: pass --band-top/--band-bottom or --auto-band-json")
-    if a.unit_w is None or a.unit_h is None or a.unit_w <= 0 or a.unit_h <= 0:
-        raise SystemExit("--unit-w/--unit-h are required (SVG user unit size)")
+    if a.unit_w is not None and a.unit_w <= 0 or a.unit_h is not None and a.unit_h <= 0:
+        raise SystemExit("--unit-w/--unit-h must be positive (SVG user unit size)")
 
     if a.paper_size:
         pw, ph = [float(x) for x in re.split(r"[xX*]", a.paper_size)]
@@ -285,6 +294,16 @@ def main():
     if src.page_count < 1:
         raise SystemExit("source pdf has no page: %s" % a.src)
     sp = src[0]
+    if not a.unit_w or not a.unit_h:
+        a.unit_w = a.unit_w or sp.rect.width
+        a.unit_h = a.unit_h or sp.rect.height
+        print("[warn] unit size not provided; derived from the source page (%.1f x %.1f)"
+              % (a.unit_w, a.unit_h), file=sys.stderr)
+    if a.band_top is None or a.band_bottom is None:
+        a.band_top = 0.0 if a.band_top is None else a.band_top
+        a.band_bottom = float(a.unit_h) if a.band_bottom is None else a.band_bottom
+        print("[warn] band not resolved from input; defaulted to %.0f..%.0f units"
+              % (a.band_top, a.band_bottom), file=sys.stderr)
     sx = sp.rect.width / a.unit_w
     sy = sp.rect.height / a.unit_h
     if abs(sx - sy) > 0.002 * max(sx, sy):
@@ -298,7 +317,28 @@ def main():
               % (band_h, 100.0 * band_h / a.unit_h, a.unit_h), file=sys.stderr)
 
     slice_units = a.unit_w / a.pages
-    aspect = (slice_units * sx) / (band_h * sy)
+    device_widths = []
+    if getattr(a, "device_widths", None):
+        device_widths = [float(x) for x in re.split(r"[,\s]+", str(a.device_widths).strip()) if x]
+        if any(w <= 0 for w in device_widths):
+            raise SystemExit("--device-widths must be positive millimetres")
+        if a.pages is not None and int(a.pages) != len(device_widths):
+            raise SystemExit("--device-widths count %d != --pages %d"
+                             % (len(device_widths), a.pages))
+        a.pages = len(device_widths)
+
+    if device_widths:
+        total_dev = sum(device_widths)
+        acc, bounds_u = 0.0, []
+        for dw in device_widths:
+            u0d = a.unit_w * acc / total_dev
+            acc += dw
+            bounds_u.append((u0d, a.unit_w * acc / total_dev))
+    else:
+        slice_units = a.unit_w / a.pages
+        bounds_u = [(i * slice_units, (i + 1) * slice_units) for i in range(a.pages)]
+    core_units = [b[1] - b[0] for b in bounds_u]
+    aspect = (core_units[0] * sx) / (band_h * sy)
 
     side = a.side_mm * MM
     side_y = a.side_mm_y * MM
@@ -314,8 +354,32 @@ def main():
     avail_h = A3H - header_h - footer_h - 2 * side_y
     if avail_h <= 0 or avail_w <= 0:
         raise SystemExit("page too small for the reserved header/footer strip")
-    content_w = min(avail_w, avail_h * aspect)
-    content_h = content_w / aspect
+    # The stitched width must equal the source artwork width, otherwise N pages drift
+    # away from the product size quoted in the hand-off note. --fit-width-mm only
+    # overrides that product width (it is a total, not a per-page value).
+    fit_w_mm = a.fit_width_mm or (sp.rect.width / MM)
+    scale = (fit_w_mm * MM) / (a.unit_w * sx)
+    core_w_list = [cu * sx * scale for cu in core_units]
+    content_h = band_h * sy * scale
+    if content_h > avail_h:
+        shrink = avail_h / content_h
+        scale *= shrink
+        core_w_list = [w * shrink for w in core_w_list]
+        content_h = avail_h
+        print("[warn] artwork is taller than the printable band; scaled to %.1f%% "
+              "(stitched width shrinks to %.2f mm)" % (100 * shrink, sum(core_w_list) / MM),
+              file=sys.stderr)
+    content_w = core_w_list[0]
+    if content_w > avail_w:
+        shrink_w = avail_w / content_w
+        scale *= shrink_w
+        core_w_list = [w * shrink_w for w in core_w_list]
+        content_w = core_w_list[0]
+        content_h = band_h * sy * scale
+        print("[warn] %d pages cannot fit the product width on %s; each page scaled to %.1f%% "
+              "(stitched width %.1f mm < product width)"
+              % (a.pages, (a.paper or "A3").upper(), 100 * shrink_w, sum(core_w_list) / MM),
+              file=sys.stderr)
     left = (A3W - content_w) / 2
     top = header_h + side_y + (avail_h - content_h) / 2
     if content_h < 0.35 * A3H:
@@ -330,11 +394,17 @@ def main():
 
     out = pymupdf.open()
     for i in range(a.pages):
-        u0 = max(0.0, i * slice_units - (a.overlap_units / 2.0 if i > 0 else 0.0))
-        u1 = min(a.unit_w, (i + 1) * slice_units + (a.overlap_units / 2.0 if i < a.pages - 1 else 0.0))
-        clip = pymupdf.Rect(u0 * sx, a.band_top * sy, u1 * sx, a.band_bottom * sy)
+        u0, u1 = bounds_u[i]
+        core_w = core_w_list[i]
+        ov = a.overlap_units / 2.0
+        cu0 = u0 - (ov if i > 0 else 0.0)
+        cu1 = u1 + (ov if i < a.pages - 1 else 0.0)
+        clip = pymupdf.Rect(cu0 * sx, a.band_top * sy, cu1 * sx, a.band_bottom * sy)
         page = out.new_page(width=A3W, height=A3H)
-        page.show_pdf_page(pymupdf.Rect(left, top, left + content_w, top + content_h),
+        pad_l = (u0 - cu0) * sx * scale
+        box_l = left + (content_w - core_w) / 2.0 - pad_l
+        box_w = (cu1 - cu0) * sx * scale
+        page.show_pdf_page(pymupdf.Rect(box_l, top, box_l + box_w, top + content_h),
                            src, 0, clip=clip)
 
         kw = dict(i=i + 1, n=a.pages, pages=a.pages, prev=i, next=i + 2,
@@ -400,8 +470,25 @@ def main():
     out.set_metadata({"title": a.title or "wall print",
                       "subject": "%d pages %s" % (a.pages, (a.paper or "A3").upper())})
     odir = os.path.dirname(os.path.abspath(a.out))
-    os.makedirs(odir, exist_ok=True)
-    out.save(a.out, deflate=True, garbage=4, clean=True)
+    bad_chars = [c for c in '<>:"|?*' if c in os.path.basename(a.out)]
+    if os.name == "nt" and bad_chars:
+        print("[error] invalid character(s) %s in output file name: %r"
+              % ("".join(bad_chars), os.path.basename(a.out)), file=sys.stderr)
+        print("[error] Windows file names cannot contain < > : \" | ? *", file=sys.stderr)
+        raise SystemExit(2)
+    try:
+        if odir:
+            os.makedirs(odir, exist_ok=True)
+        out.save(a.out, deflate=True, garbage=4, clean=True)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print("[error] cannot write %r: %s" % (a.out, exc), file=sys.stderr)
+        print("[error] check that the directory exists, is writable, and the file is not open "
+              "in another application", file=sys.stderr)
+        raise SystemExit(2)
+    except Exception as exc:  # pymupdf raises FzErrorSystem, which is not an OSError
+        print("[error] cannot write %r: %s: %s" % (a.out, type(exc).__name__, exc),
+              file=sys.stderr)
+        raise SystemExit(2)
 
     rep = {
         "out": os.path.abspath(a.out),
@@ -409,6 +496,11 @@ def main():
         "pages": out.page_count,
         "page_mm": [round(pw, 1), round(ph, 1)],
         "content_mm": [round(content_w / MM, 2), round(content_h / MM, 2)],
+        "content_mm_pages": [round(w / MM, 2) for w in core_w_list],
+        "total_width_mm": round(sum(core_w_list) / MM, 2),
+        "fit_width_mm": a.fit_width_mm,
+        "device_widths_mm": device_widths or None,
+        "scale_pt_per_unit": round(scale, 6),
         "gap_mm": {"left": round(left / MM, 2), "top": round(top / MM, 2),
                    "header": round(header_h / MM, 2)},
         "fill_pct": round(100.0 * content_w * content_h / (A3W * A3H), 1),

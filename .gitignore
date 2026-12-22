@@ -33,3 +33,6 @@ config.mac.json
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# docs 下的交付文档（xlsx 测试报告/用例库需要入库）
+!docs/**/*.xlsx

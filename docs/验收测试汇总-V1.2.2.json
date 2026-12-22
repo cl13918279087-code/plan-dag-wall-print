@@ -1,0 +1,103 @@
+{
+  "target": "plan-dag-wall-print",
+  "version": "V1.2.2",
+  "tested_at": "2026-12-22",
+  "cases": 367,
+  "pass": 363,
+  "fail": 0,
+  "hold": 4,
+  "pass_rate": 98.91,
+  "baseline_v121": {
+    "cases": 367,
+    "pass": 328,
+    "fail": 36,
+    "hold": 3,
+    "pass_rate": 89.37
+  },
+  "modules": {
+    "A": {
+      "total": 24,
+      "pass": 23,
+      "fail": 0,
+      "hold": 1
+    },
+    "B": {
+      "total": 26,
+      "pass": 26,
+      "fail": 0,
+      "hold": 0
+    },
+    "C": {
+      "total": 34,
+      "pass": 33,
+      "fail": 0,
+      "hold": 1
+    },
+    "D": {
+      "total": 44,
+      "pass": 44,
+      "fail": 0,
+      "hold": 0
+    },
+    "E": {
+      "total": 34,
+      "pass": 34,
+      "fail": 0,
+      "hold": 0
+    },
+    "F": {
+      "total": 30,
+      "pass": 30,
+      "fail": 0,
+      "hold": 0
+    },
+    "G": {
+      "total": 25,
+      "pass": 25,
+      "fail": 0,
+      "hold": 0
+    },
+    "H": {
+      "total": 37,
+      "pass": 36,
+      "fail": 0,
+      "hold": 1
+    },
+    "I": {
+      "total": 35,
+      "pass": 35,
+      "fail": 0,
+      "hold": 0
+    },
+    "J": {
+      "total": 22,
+      "pass": 22,
+      "fail": 0,
+      "hold": 0
+    },
+    "K": {
+      "total": 20,
+      "pass": 19,
+      "fail": 0,
+      "hold": 1
+    },
+    "L": {
+      "total": 20,
+      "pass": 20,
+      "fail": 0,
+      "hold": 0
+    },
+    "M": {
+      "total": 16,
+      "pass": 16,
+      "fail": 0,
+      "hold": 0
+    }
+  },
+  "open_items": [
+    "TC-A-013",
+    "TC-C-033",
+    "TC-H-024",
+    "TC-K-018"
+  ]
+}
