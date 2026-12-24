@@ -1,0 +1,105 @@
+{
+  "skill": "plan-dag-wall-print",
+  "version": "1.2.3",
+  "tested_at": "2026-12-24T14:00:00+08:00",
+  "environment": {
+    "os": "Windows 10.0.26300 x64",
+    "python": "3.12.10",
+    "browser": "Chrome 156 headless",
+    "deps": ["pymupdf", "reportlab", "openpyxl"]
+  },
+  "dataset": {
+    "source": "任务_表1",
+    "tasks": 90,
+    "edges": 110,
+    "summary_items": 3,
+    "sandbox_items": 4,
+    "date_span": "2026-12-24 09:00 → 2026-12-27 16:30",
+    "canvas": "17372 x 750 units"
+  },
+  "summary": {
+    "total": 9,
+    "passed": 9,
+    "failed": 0,
+    "verdict": "通过"
+  },
+  "cases": [
+    {
+      "id": "T-01",
+      "name": "形态识别：云端 11 页展板判失败",
+      "expected": "退出码 1，四项形态判据命中",
+      "actual": "drawings 极差 87.5%；字号 4.0–4.8pt；省略号 178；无 product 元数据",
+      "result": "pass"
+    },
+    {
+      "id": "T-02",
+      "name": "不误杀：本地 12 页切片判通过",
+      "expected": "退出码 0",
+      "actual": "drawings 633 恒定；字号 7.6–7.9pt；省略号 0；RESULT: OK",
+      "result": "pass"
+    },
+    {
+      "id": "T-03",
+      "name": "页数反算",
+      "expected": "13 纠正为 12",
+      "actual": "auto pages 13 -> 12 (product 4596.3mm / printable 412.0mm)",
+      "result": "pass"
+    },
+    {
+      "id": "T-04",
+      "name": "单页超宽硬失败",
+      "expected": "非 0 退出并给出建议页数",
+      "actual": "11 pages cannot hold a 417.8mm slice: only 412.0mm is printable",
+      "result": "pass"
+    },
+    {
+      "id": "T-05",
+      "name": "严格模式中断",
+      "expected": "verify 非 0 时中断流水线",
+      "actual": "phase_b.strict_verify is on，流水线中断",
+      "result": "pass"
+    },
+    {
+      "id": "T-06",
+      "name": "PDF 元数据指纹",
+      "expected": "product=<n>mm 与 creator 存在",
+      "actual": "subject=12 pages A3; product=4596.30mm; creator=plan-dag-wall-print/split_wall_pdf.py",
+      "result": "pass"
+    },
+    {
+      "id": "T-07",
+      "name": "跨页依赖守恒",
+      "expected": "统计并写 edge_coverage.json",
+      "actual": "edges 110, cross-page 54 (49.1%)",
+      "result": "pass"
+    },
+    {
+      "id": "T-08",
+      "name": "manifest 锁死重跑修复",
+      "expected": "verify 后失败可正常重跑",
+      "actual": "VOLATILE_ARTIFACTS 跳过易变产物，重跑不再报 sha256 mismatch",
+      "result": "pass"
+    },
+    {
+      "id": "T-09",
+      "name": "版本一致性",
+      "expected": "doctor / manifest / SKILL.md 三处均为 1.2.3",
+      "actual": "三处一致；13 个脚本无旧版本标签残留",
+      "result": "pass"
+    }
+  ],
+  "known_issues": [
+    "切点避让逻辑尚未并进 split_wall_pdf.py，目前靠 phase_b.device_widths 实现",
+    "strict_verify 开启前需先接受文字贴近裁切线 3mm 内的边缘告警",
+    "单独跑 phase-b 时 PDF 元数据 edges 字段为 -，因边数由 phase-a 传入"
+  ],
+  "deliverables": {
+    "wall_pdf_pages": 12,
+    "page_size_mm": [420.0, 297.0],
+    "product_width_mm": 4596.3,
+    "product_height_mm": 198.63,
+    "font_median_pt": [7.6, 7.9],
+    "drawings_per_page": 633,
+    "ellipsis_spans": 0
+  }
+}
