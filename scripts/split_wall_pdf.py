@@ -26,6 +26,7 @@ Placeholders in text templates: {i} {n} {prev} {next} {pct} {paper} {u0} {u1}
 """
 import argparse
 import json
+import math
 import os
 import re
 import string
@@ -130,6 +131,14 @@ def build_parser():
     ap.add_argument("--unit-h", type=float, default=None)
     ap.add_argument("--fit-width-mm", type=float, default=None,
                     help="lock the stitched product width (mm); pages*content_w == this value")
+    ap.add_argument("--allow-shrink", action="store_true",
+                    help="permit scaling the artwork down when it cannot fit the page band "
+                         "(off by default: a scaled wall print no longer matches its quoted "
+                         "product size, so it must be an explicit decision)")
+    ap.add_argument("--edge-count", type=int, default=None,
+                    help="dependency edge count, recorded in the PDF metadata for audit")
+    ap.add_argument("--report-json", default=None,
+                    help="write the slice report (page widths, cut_units) to this JSON file")
     ap.add_argument("--device-widths", default=None,
                     help="comma separated per-page widths in mm; overrides --pages")
     ap.add_argument("--overlap-units", type=float, default=None)
@@ -258,6 +267,7 @@ def main():
     a = build_parser().parse_args()
     apply_config_to_args(a)
     apply_auto_band(a)
+    a._edge_count = a.edge_count
 
     if a.pages is None:
         a.pages = 18
@@ -361,21 +371,41 @@ def main():
     scale = (fit_w_mm * MM) / (a.unit_w * sx)
     core_w_list = [cu * sx * scale for cu in core_units]
     content_h = band_h * sy * scale
+    shrink_reasons = []
     if content_h > avail_h:
         shrink = avail_h / content_h
+        if not a.allow_shrink:
+            raise SystemExit(
+                "artwork is taller than the printable band: need %.1fmm, available %.1fmm "
+                "(band %.1f units, %d pages). Reduce the band via --band-top/--band-bottom, "
+                "cut the header height, or pass --allow-shrink to accept a scaled print."
+                % (content_h / MM, avail_h / MM, band_h, a.pages))
         scale *= shrink
         core_w_list = [w * shrink for w in core_w_list]
         content_h = avail_h
+        shrink_reasons.append("height %.0f%%" % (100 * shrink))
         print("[warn] artwork is taller than the printable band; scaled to %.1f%% "
               "(stitched width shrinks to %.2f mm)" % (100 * shrink, sum(core_w_list) / MM),
               file=sys.stderr)
     content_w = core_w_list[0]
     if content_w > avail_w:
         shrink_w = avail_w / content_w
+        if not a.allow_shrink:
+            need_pages = int(math.ceil((a.unit_w * sx * scale) / avail_w)) if avail_w > 0 else a.pages
+            print(
+                "[error] %d pages cannot hold a %.1fmm slice: only %.1fmm is printable on %s "
+                "landscape. Use --pages %d (or larger), widen --side-mm, or pass "
+                "--allow-shrink to accept a scaled print (the stitched width would fall "
+                "below the quoted product size)."
+                % (a.pages, content_w / MM, avail_w / MM, (a.paper or "A3").upper(),
+                   max(a.pages + 1, need_pages)),
+                file=sys.stderr)
+            raise SystemExit(2)
         scale *= shrink_w
         core_w_list = [w * shrink_w for w in core_w_list]
         content_w = core_w_list[0]
         content_h = band_h * sy * scale
+        shrink_reasons.append("width %.0f%%" % (100 * shrink_w))
         print("[warn] %d pages cannot fit the product width on %s; each page scaled to %.1f%% "
               "(stitched width %.1f mm < product width)"
               % (a.pages, (a.paper or "A3").upper(), 100 * shrink_w, sum(core_w_list) / MM),
@@ -467,8 +497,14 @@ def main():
             page.insert_text(pymupdf.Point((A3W - twc) / 2, fy), fc, fontfile=f_reg_path,
                              fontname="CJR", fontsize=a.foot_pt, color=LIGHT)
 
-    out.set_metadata({"title": a.title or "wall print",
-                      "subject": "%d pages %s" % (a.pages, (a.paper or "A3").upper())})
+    out.set_metadata({"title": fmt(a.title, project_name=getattr(a, "_project_name", ""),
+                                    subtitle=getattr(a, "_project_subtitle", "")) or "wall print",
+                      "subject": "%d pages %s; product=%.2fmm; edges=%s"
+                                 % (a.pages, (a.paper or "A3").upper(),
+                                    sum(core_w_list) / MM,
+                                    getattr(a, "_edge_count", "") or "-"),
+                      "keywords": "wall-print,A3,plan-dag-wall-print",
+                      "creator": "plan-dag-wall-print/split_wall_pdf.py"})
     odir = os.path.dirname(os.path.abspath(a.out))
     bad_chars = [c for c in '<>:"|?*' if c in os.path.basename(a.out)]
     if os.name == "nt" and bad_chars:
@@ -498,6 +534,9 @@ def main():
         "content_mm": [round(content_w / MM, 2), round(content_h / MM, 2)],
         "content_mm_pages": [round(w / MM, 2) for w in core_w_list],
         "total_width_mm": round(sum(core_w_list) / MM, 2),
+        "product_width_mm": round(sum(core_w_list) / MM, 2),
+        "allow_shrink": bool(a.allow_shrink),
+        "shrunk": ",".join(shrink_reasons) or None,
         "fit_width_mm": a.fit_width_mm,
         "device_widths_mm": device_widths or None,
         "scale_pt_per_unit": round(scale, 6),
@@ -506,8 +545,16 @@ def main():
         "fill_pct": round(100.0 * content_w * content_h / (A3W * A3H), 1),
         "slice_units": round(slice_units, 3),
         "band": [a.band_top, a.band_bottom],
+        "cut_units": [round(b[0], 2) for b in bounds_u] + [round(a.unit_w, 2)],
+        "unit_w": round(a.unit_w, 2),
     }
     print(json.dumps(rep, ensure_ascii=False, indent=2))
+    if a.report_json:
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(a.report_json)), exist_ok=True)
+            json.dump(rep, open(a.report_json, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        except OSError as exc:
+            print("[warn] cannot write report json %r: %s" % (a.report_json, exc), file=sys.stderr)
 
     if a.preview:
         pdir = a.preview_dir or os.path.join(odir, "_preview")

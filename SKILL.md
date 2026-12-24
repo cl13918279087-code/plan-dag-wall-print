@@ -1,10 +1,10 @@
 ---
 name: plan-dag-wall-print
 display_name: 投产计划关键任务依赖图上墙打印
-description: "从投产计划/任务清单出发，编排为按开始时间严格横向错位的交互式 DAG 依赖图 HTML，再拆分为可上墙拼接打印的多页矢量 PDF，并可派生带出血的整幅单页印刷稿与《印制交稿说明》PDF/MD。V1.2.2 在 V1.2.1 基础上补齐 manifest 全链路追溯、PDF 校验器能力、分幅几何一致性与环境自检指引。"
+description: "从投产计划/任务清单出发，编排为按开始时间严格横向错位的交互式 DAG 依赖图 HTML，再拆分为可上墙拼接打印的多页矢量 PDF，并可派生带出血的整幅单页印刷稿与《印制交稿说明》PDF/MD。V1.2.3 在 V1.2.2 基础上新增产物形态守卫：切片形态断言（绘图对象稳定性 / 字号下限 / 禁止省略号）、单页超宽硬失败（需 --allow-shrink 显式放行）、页数按成品宽反算、跨页依赖守恒统计，并在 PDF 元数据写入 product=<n>mm 与 creator 指纹。"
 author: li.chen56@gientech.com
 department: BUCON
-Version: V1.2.2
+Version: V1.2.3
 Usage_scope: 云端本地都能使用
 ---
 
@@ -33,6 +33,43 @@ Usage_scope: 云端本地都能使用
 2. **环境与配置自检（`--stage doctor`）**：一键检测浏览器、中文字体、核心依赖库与配置合法性，适配云端与本地双栈。
 3. **模块化拆分与兼容保留**：Phase A 拆分为 `io_loader.py`、`layout_engine.py`、`svg_renderer.py`、`html_packager.py`，同时保留 `build_dag_html.py` 入口兼容。
 4. **配置校验与字体解析下沉**：`_config_util.py` 集中提供 `validate_config` 与跨平台 CJK 字体发现。
+
+## V1.2.3 产物形态守卫（必读，P0/P1）
+
+本节是硬约束，不是建议。云端与本地同名技能的产物一旦形态漂移（分阶段重排、浏览器分页、字号压缩），
+在现有检查下都能“通过”，所以新增一道形态闸门。
+
+### 唯一执行路径
+
+```bash
+python scripts/pipeline.py --config config.json --stage all
+```
+
+禁止用浏览器分页、自建 HTML、截图拼页或第三方切页工具生成同类产物。判定依据写入 PDF metadata：
+`creator=plan-dag-wall-print/split_wall_pdf.py`、`subject=... product=<n>mm; edges=<n>`。
+读到别的 creator 就不是本技能包的产物。
+
+### 产物必须同时满足
+
+1. 每页绘图对象数极差 ≤5%（同一张 SVG 切片才稳定；逐页重排必然大幅波动）。
+2. 每页正文字号中位 ≥6 pt（上墙 1.5 m 阅读要求约 2 mm 字高）。
+3. 任务名不得用省略号截断（`…` 计数为 0）。
+4. `Σ单页成品宽 == fit_width_mm ±0.6mm`，页面尺寸不超过纸张标称值。
+5. 单一连续时间轴：切点只做横向切片，不在页内重新起算时间。
+
+### 新增开关
+
+| 开关 | 位置 | 作用 |
+| --- | --- | --- |
+| `--auto-pages` / `phase_b.auto_pages` | pipeline | 页数按 `ceil(成品宽 / 单页可用宽)` 反算 |
+| `phase_b.strict_verify` / `--strict` | pipeline | verify 发现问题即中断，不再只告警 |
+| `phase_b.artifact_guard` | config | `drawings_spread`(0.05)、`min_font_pt`(6)、`max_cross_page_ratio` |
+| `--allow-shrink` | split | 允许整幅缩小；默认关闭，超宽直接 exit 2 |
+
+### 超宽不再静默缩小
+
+单页切片宽超过可打印宽时，`split_wall_pdf.py` 直接失败并给出建议页数，不再自动缩放。
+缩放会让拼接总宽小于标注的成品宽，属于印刷事故。
 
 ## 快速用法
 

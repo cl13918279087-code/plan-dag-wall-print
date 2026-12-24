@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""V1.2.1 Phase A module: DAG edge normalization and strict time-staggered layout."""
+"""V1.2.3 Phase A module: DAG edge normalization and strict time-staggered layout."""
 import datetime as dt
 import math
 from typing import Any, Dict, List, Tuple

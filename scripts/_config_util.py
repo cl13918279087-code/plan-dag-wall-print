@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""Shared JSON config loader, deep-merge, validation, and font helpers for V1.2.0."""
+"""Shared JSON config loader, deep-merge, validation, and font helpers for V1.2.3."""
 import json
 import os
 import re

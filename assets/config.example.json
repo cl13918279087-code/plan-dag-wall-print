@@ -86,6 +86,15 @@
   },
   "phase_b": {
     "pages": 18,
+    "auto_pages": true,
+    "strict_verify": false,
+    "allow_shrink": false,
+    "artifact_guard": {
+      "enabled": true,
+      "drawings_spread": 0.05,
+      "min_font_pt": 6.0,
+      "max_cross_page_ratio": null
+    },
     "header_height_mm": 20.0,
     "rows": 1,
     "paper": "A3",

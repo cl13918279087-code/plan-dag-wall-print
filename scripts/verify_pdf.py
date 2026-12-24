@@ -22,6 +22,7 @@ import argparse
 import json
 import os
 import re
+import statistics
 import sys
 
 try:
@@ -61,8 +62,12 @@ def font_status(page):
     for f in fonts:
         ext = (f[1] or "").lower()
         xref = f[0] or 0
+        ftype = f[2] or ""
         name = f[3] or f[4] or "?"
-        if ext in ("n/a", "", "none") or xref == 0:
+        if ftype == "Type3":
+            # Type3 的字形轮廓就存在文件里，永远不需要外部字体文件
+            embedded += 1
+        elif ext in ("n/a", "", "none") or xref == 0:
             missing.append(name)
         else:
             embedded += 1
@@ -140,6 +145,20 @@ def main():
     ap.add_argument("--manifest", default=None, help="manifest used for artifact list/sha")
     ap.add_argument("--preview-dir", default=None)
     ap.add_argument("--preview-dpi", type=int, default=90)
+    # ---- V1.2.3 artifact-form guards (P0/P1) ----
+    ap.add_argument("--expect-drawings-stable", type=float, default=None, metavar="TOL",
+                    help="fail when the per-page drawing count spread exceeds TOL "
+                         "(e.g. 0.05). Multiple re-laid-out pages cannot pass this; one "
+                         "sliced artwork always does.")
+    ap.add_argument("--min-font-pt", type=float, default=None,
+                    help="fail when a page's median body font size is below this value (pt)")
+    ap.add_argument("--forbid-ellipsis", action="store_true",
+                    help="fail when task text is truncated with an ellipsis (…)")
+    ap.add_argument("--expect-product-width", type=float, default=None,
+                    help="mm; compared with the product width recorded in the PDF "
+                         "metadata (product=<n>mm)")
+    ap.add_argument("--product-tol", type=float, default=0.6,
+                    help="mm tolerance for --expect-product-width (default 0.6)")
     ap.add_argument("--json", default=None)
     a = ap.parse_args()
 
@@ -177,6 +196,7 @@ def main():
     want_w, want_h = [float(x) for x in a.size.lower().split("x")]
     expected_pages = a.pages if a.pages is not None else doc.page_count
     bad, warns = [], []
+    missing_label_pages = []
     print("file: %s  %.2f MB" % (pdf, os.path.getsize(pdf) / 1048576))
     print("pages: %d (expected %d)" % (doc.page_count, expected_pages))
     if doc.page_count != expected_pages:
@@ -186,6 +206,7 @@ def main():
         return 1
 
     texts, inks, chars, overflow, fonts_report = [], [], [], [], []
+    draw_counts, size_medians, ellipsis_counts = [], [], []
     hits = {k: 0 for k in keywords}
     for i, p in enumerate(doc):
         w = p.rect.width * MM_PER_PT
@@ -209,7 +230,7 @@ def main():
         if ink < a.min_ink:
             bad.append("page %d ink %.4f < %.4f (blank page)" % (i + 1, ink, a.min_ink))
         if a.expect_label and not re.search(a.expect_label + r"\s*\d+\s*幅", txt):
-            bad.append("page %d page label missing" % (i + 1))
+            missing_label_pages.append(i + 1)
         ph = PH_RE.findall(txt)
         if ph:
             bad.append("page %d unrendered placeholder %s" % (i + 1, ph[:3]))
@@ -224,6 +245,17 @@ def main():
             elif x0 < -1 or y0 < -1 or x1 > p.rect.width + 1 or y1 > p.rect.height + 1:
                 ovf.append([round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)])
         overflow.append(ovf + ovf_hard)
+
+        draw_counts.append(n_draw)
+        span_sizes = []
+        for blk in p.get_text("dict")["blocks"]:
+            for ln in blk.get("lines", []):
+                for sp in ln.get("spans", []):
+                    if sp.get("text", "").strip():
+                        span_sizes.append(round(float(sp.get("size", 0.0)), 1))
+        size_medians.append(statistics.median(span_sizes) if span_sizes else 0.0)
+        ellipsis_counts.append(txt.count("…"))
+
         if ovf:
             warns.append("page %d text touches the trim edge (%d blocks within %.1fmm)"
                          % (i + 1, len(ovf), a.overflow_mm))
@@ -282,6 +314,55 @@ def main():
             doc[i].get_pixmap(dpi=a.preview_dpi).save(fp)
             print("  preview", fp)
 
+    # ---- V1.2.3: artifact-form guards ----
+    if missing_label_pages:
+        bad.append("%d/%d pages missing the page label (pages %s)"
+                   % (len(missing_label_pages), doc.page_count,
+                      ",".join(str(x) for x in missing_label_pages[:8])
+                      + ("..." if len(missing_label_pages) > 8 else "")))
+    if a.expect_drawings_stable is not None and len(draw_counts) > 1 and max(draw_counts) > 0:
+        spread = (max(draw_counts) - min(draw_counts)) / float(max(draw_counts))
+        print("  drawings per page: min=%d max=%d spread=%.1f%% (tol %.1f%%)"
+              % (min(draw_counts), max(draw_counts), spread * 100, a.expect_drawings_stable * 100))
+        if spread > a.expect_drawings_stable:
+            bad.append(
+                "per-page drawing count unstable (min %d / max %d, spread %.1f%% > %.1f%%) "
+                "- pages look re-laid out instead of sliced from one artwork"
+                % (min(draw_counts), max(draw_counts), spread * 100, a.expect_drawings_stable * 100))
+
+    if a.min_font_pt:
+        low = [(i + 1, round(m, 1)) for i, m in enumerate(size_medians)
+               if m and m < a.min_font_pt]
+        print("  median body font: min=%.1fpt max=%.1fpt (floor %.1fpt)"
+              % (min([m for m in size_medians if m] or [0]),
+                 max(size_medians or [0]), a.min_font_pt))
+        if low:
+            bad.append("font too small on page(s) %s (median < %.1fpt, wall reading needs >=6pt)"
+                       % (", ".join("p%d=%.1fpt" % (i, m) for i, m in low[:5]), a.min_font_pt))
+
+    ell_total = sum(ellipsis_counts)
+    if a.forbid_ellipsis:
+        print("  ellipsis spans: %d" % ell_total)
+        if ell_total:
+            bad.append("task text truncated with ellipsis on %d span(s) (page(s) %s)"
+                       % (ell_total, ", ".join(str(i + 1) for i, n in enumerate(ellipsis_counts) if n)))
+    elif ell_total:
+        warns.append("task text truncated with ellipsis: %d span(s)" % ell_total)
+
+    if a.expect_product_width:
+        subj = (doc.metadata or {}).get("subject") or ""
+        m = re.search(r"product=([0-9]+(?:\.[0-9]+)?)mm", subj)
+        if not m:
+            bad.append("cannot verify product width: PDF metadata has no 'product=<n>mm' "
+                       "(subject=%r); regenerate with the current split_wall_pdf.py" % subj[:60])
+        else:
+            got = float(m.group(1))
+            print("  product width: recorded=%.2fmm expected=%.2fmm (tol %.2fmm)"
+                  % (got, a.expect_product_width, a.product_tol))
+            if abs(got - a.expect_product_width) > a.product_tol:
+                bad.append("product width %.2fmm != expected %.2fmm (page scaling drift)"
+                           % (got, a.expect_product_width))
+
     emb_total = sum(f["embedded"] for f in fonts_report)
     miss_total = sum(len(f["missing"]) for f in fonts_report)
     font_note = "fonts embedded %d/%d" % (emb_total, emb_total + miss_total)
@@ -300,6 +381,9 @@ def main():
         "overflow_pages": [i + 1 for i, v in enumerate(overflow) if v],
         "fonts": fonts_report,
         "fonts_non_embedded": miss_total,
+        "draw_counts": draw_counts,
+        "size_medians": size_medians,
+        "ellipsis_spans": ellipsis_counts,
         "title_hits": hits,
         "out_dir": out_info,
         "bad": bad,
@@ -312,7 +396,10 @@ def main():
     for w in warns:
         print("  [warn]", w)
     print("  chars total=%d  overflow pages=%d  %s" % (sum(chars), len([1 for v in overflow if v]), font_note))
-    print("\nRESULT:", "OK | %s" % font_note if not bad else "ISSUES: " + "; ".join(bad[:12]) + " | " + font_note)
+    print("\nRESULT:", "OK | %s" % font_note if not bad else
+          "ISSUES: " + "; ".join(bad[:12])
+          + (" …(+%d more, use --json for the full list)" % (len(bad) - 12) if len(bad) > 12 else "")
+          + " | " + font_note)
     return 0 if not bad else 1
 
 

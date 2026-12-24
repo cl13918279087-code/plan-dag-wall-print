@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""Phase A orchestrator for plan-dag-wall-print (V1.2.1).
+"""Phase A orchestrator for plan-dag-wall-print (V1.2.3).
 
 All domain logic has been moved into focused modules:
   - io_loader.py      (ingestion, column validation, datetime & year normalization)

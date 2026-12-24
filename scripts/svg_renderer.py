@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""V1.2.1 Phase A module: XML-escaped SVG builder for interactive and wall-print views."""
+"""V1.2.3 Phase A module: XML-escaped SVG builder for interactive and wall-print views."""
 import datetime as dt
 import html
 import math

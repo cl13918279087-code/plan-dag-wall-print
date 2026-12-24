@@ -4,6 +4,7 @@
 import argparse
 import datetime
 import json
+import math
 import os
 import platform
 import re
@@ -75,7 +76,7 @@ def run_doctor(cfg: dict) -> int:
         suggestions.append("未找到中文字体，请安装微软雅黑 / 苹方 / Noto Sans CJK。")
 
     report = {
-        "version": "1.2.2",
+        "version": "1.2.3",
         "python": "%d.%d.%d" % sys.version_info[:3],
         "python_ok": py_ok,
         "browser": browser,
@@ -175,6 +176,11 @@ def config_fingerprint(cfg):
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
+# 每次运行都会重写的中间产物：它们不是交付物，不能作为“被篡改”的判定依据，
+# 否则上一阶段在 verify 之后失败时，重跑会被自己的日志文件锁住。
+VOLATILE_ARTIFACTS = {"verify_json", "probe_json", "meta_json"}
+
+
 def guard_manifest(manifest_path):
     """Refuse to run a stage when a registered artifact was tampered with or deleted."""
     if not os.path.exists(manifest_path):
@@ -189,6 +195,8 @@ def guard_manifest(manifest_path):
         return
     problems = []
     for name, rec in sorted((mf.get("artifacts_sha256") or {}).items()):
+        if name in VOLATILE_ARTIFACTS:
+            continue
         p = rec.get("path")
         if not p or not os.path.exists(p):
             problems.append("missing artifact: %s" % name)
@@ -209,6 +217,8 @@ def verify_manifest(manifest_path, out_dir):
     if not meta:
         problems.append("manifest has no artifacts_sha256 section")
     for name, rec in sorted(meta.items()):
+        if name in VOLATILE_ARTIFACTS:
+            continue
         p = rec.get("path")
         if not p or not os.path.exists(p):
             problems.append("missing artifact: %s" % name)
@@ -230,6 +240,41 @@ def verify_manifest(manifest_path, out_dir):
         print("  - " + p)
     print("RESULT:", "OK" if not problems else "ISSUES: " + "; ".join(problems[:10]))
     return 0 if not problems else 1
+
+
+def cross_page_edge_stats(wall_html, cut_units):
+    """Count dependency edges whose two ends land on different printed pages.
+
+    A sliced wall chart keeps every edge on the composite sheet, so a high
+    cross-page ratio only means the cut lines fall mid-edge (unavoidable and
+    harmless). A re-laid-out deck, however, drops those edges entirely; the count
+    is reported so the two cases can be told apart during acceptance.
+    """
+    if not wall_html or not cut_units or not os.path.exists(wall_html):
+        return None
+    try:
+        html = open(wall_html, encoding="utf-8").read()
+        head = html.index("const DATA = ") + len("const DATA = ")
+        tail = html.index("\nlet scale", head)
+        data = json.loads(html[head:tail].rstrip().rstrip(";"))
+    except Exception:
+        return None
+    pos = {t.get("uid"): float(t.get("x", 0.0)) for t in data.get("tasks", [])}
+    edges = data.get("edges", [])
+    if not edges:
+        return None
+
+    def page_of(x):
+        for i in range(len(cut_units) - 1):
+            if cut_units[i] <= x < cut_units[i + 1]:
+                return i + 1
+        return len(cut_units) - 1
+
+    cross = sum(1 for e in edges
+                if e.get("from") in pos and e.get("to") in pos
+                and page_of(pos[e["from"]]) != page_of(pos[e["to"]]))
+    return {"edges": len(edges), "cross_page": cross,
+            "cross_ratio": round(cross / float(len(edges)), 3)}
 
 
 def make_segments(src_pdf, out_dir, prefix, vtag, widths, overlap_mm=10.0):
@@ -379,6 +424,13 @@ def main():
     ap.add_argument("--stage", default="all",
                     choices=["doctor", "phase-a", "phase-b", "phase-c", "verify-manifest", "all"])
     ap.add_argument("--pages", type=int, default=None)
+    ap.add_argument("--auto-pages", action="store_true",
+                    help="derive the page count from fit_width_mm and the printable width "
+                         "instead of trusting phase_b.pages")
+    ap.add_argument("--allow-shrink", action="store_true",
+                    help="forward --allow-shrink to split_wall_pdf.py (scaled print)")
+    ap.add_argument("--strict", action="store_true",
+                    help="treat verify findings as fatal (same as phase_b.strict_verify)")
     ap.add_argument("--paper", default=None)
     ap.add_argument("--browser", default=None)
     args = ap.parse_args()
@@ -463,6 +515,19 @@ def main():
         dev_widths = pb.get("device_widths")
         if dev_widths:
             pages = len(dev_widths)
+        else:
+            want_auto = args.auto_pages or bool(pb.get("auto_pages"))
+            if want_auto:
+                paper_w = {"A4": 297.0, "A3": 420.0, "A2": 594.0, "A1": 841.0}.get(
+                    paper.upper(), 420.0)
+                avail_mm = paper_w - 2.0 * float(pb.get("side_mm", 4.0))
+                fit_for_pages = float(pb.get("fit_width_mm") or meta.get("page_w_mm") or 0.0)
+                if avail_mm > 0 and fit_for_pages > 0:
+                    need = int(math.ceil(fit_for_pages / avail_mm))
+                    if need != pages:
+                        print("[info] auto pages %d -> %d (product %.1fmm / printable %.1fmm)"
+                              % (pages, need, fit_for_pages, avail_mm), file=sys.stderr)
+                        pages = need
         out_pdf = os.path.join(out_dir, f"{prefix}{vtag}-上墙打印稿-{paper}-{pages}页.pdf")
 
         cmd_s = [
@@ -477,7 +542,22 @@ def main():
             cmd_s += ["--fit-width-mm", str(fit_w)]
         if dev_widths:
             cmd_s += ["--device-widths", ",".join(str(x) for x in dev_widths)]
-        run_cmd(cmd_s)
+        if args.allow_shrink or pb.get("allow_shrink"):
+            cmd_s += ["--allow-shrink"]
+        edges_n = layout_stats.get("edges") if isinstance(layout_stats, dict) else None
+        if edges_n:
+            cmd_s += ["--edge-count", str(edges_n)]
+        split_rep_path = os.path.join(work_dir, "split_report.json")
+        cmd_s += ["--report-json", split_rep_path]
+        rs = run_cmd(cmd_s, capture=True)
+        split_rep = {}
+        if rs and rs.stdout:
+            safe_print(rs.stdout.strip())
+        if os.path.exists(split_rep_path):
+            try:
+                split_rep = json.load(open(split_rep_path, encoding="utf-8"))
+            except Exception:
+                split_rep = {}
 
         size_map = {"A4": "297x210", "A3": "420x297", "A2": "594x420", "A1": "841x594"}
         sz = pb.get("paper_size") or size_map.get(paper.upper(), "420x297")
@@ -489,21 +569,51 @@ def main():
         ]
         if hdr_mm:
             cmd_v += ["--header-mm", str(hdr_mm)]
+        guard = pb.get("artifact_guard") or {}
+        if guard.get("enabled", True):
+            cmd_v += ["--expect-drawings-stable", str(float(guard.get("drawings_spread", 0.05))),
+                      "--min-font-pt", str(float(guard.get("min_font_pt", 6.0))),
+                      "--forbid-ellipsis"]
+            if fit_w:
+                cmd_v += ["--expect-product-width", str(float(fit_w))]
         rv = run_cmd(cmd_v, capture=True, check=False)
         if rv and rv.stdout:
             safe_print(rv.stdout.strip())
         verify_rc = rv.returncode if rv else 0
+        strict = bool(args.strict or pb.get("strict_verify") or guard.get("strict"))
         if verify_rc != 0:
-            print("[warn] verify reported issues (rc=%d); see %s"
-                  % (verify_rc, os.path.join(work_dir, "verify.json")), file=sys.stderr)
+            msg = ("verify reported issues (rc=%d); see %s"
+                   % (verify_rc, os.path.join(work_dir, "verify.json")))
+            if strict:
+                raise SystemExit("[error] " + msg + " | phase_b.strict_verify is on")
+            print("[warn] " + msg, file=sys.stderr)
+
+        cross = cross_page_edge_stats(dag_html, split_rep.get("cut_units"))
+        if cross:
+            print("[info] edges %d, cross-page %d (%.1f%%) - a sliced sheet keeps all of them;"
+                  " a re-laid-out deck would silently drop this share"
+                  % (cross["edges"], cross["cross_page"], cross["cross_ratio"] * 100),
+                  file=sys.stderr)
+            try:
+                json.dump(cross, open(os.path.join(work_dir, "edge_coverage.json"), "w",
+                                      encoding="utf-8"), ensure_ascii=False, indent=1)
+            except OSError:
+                pass
+            if cross["cross_ratio"] > 0.05 and guard.get("max_cross_page_ratio"):
+                raise SystemExit("[error] %.1f%% of edges are cut by page boundaries (limit %.0f%%)"
+                                 % (cross["cross_ratio"] * 100,
+                                    float(guard["max_cross_page_ratio"]) * 100))
 
     if args.stage in ("phase-c", "all"):
         run_phase_c(cfg, scripts_dir, py, prefix, vtag, out_dir, work_dir, big_pdf,
                     args.pages or int(cfg.get("phase_b", {}).get("pages", 18)))
 
-    # ---- manifest: full traceability record (V1.2.2) ----
+    # ---- manifest: full traceability record ----
     paper_name = args.paper or cfg.get("phase_b", {}).get("paper", "A3")
     split_pages = args.pages or int(cfg.get("phase_b", {}).get("pages", 18))
+    _dev = (cfg.get("phase_b") or {}).get("device_widths")
+    if _dev:
+        split_pages = len(_dev)
     bleed = float((cfg.get("print") or {}).get("bleed_mm", 3.0))
     split_pdf = os.path.join(out_dir, f"{prefix}{vtag}-上墙打印稿-{paper_name}-{split_pages}页.pdf")
     master_glob = [f for f in os.listdir(out_dir) if f.endswith(".pdf") and "整幅印刷稿" in f] \
@@ -546,7 +656,7 @@ def main():
     input_sha = compute_file_sha256(cfg.get("input", {}).get("source"))
     config_sha = config_fingerprint(cfg)
     manifest = {
-        "version": "1.2.2",
+        "version": "1.2.3",
         "stage": args.stage,
         "generated_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "project": proj,

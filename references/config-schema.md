@@ -15,6 +15,11 @@ v1.1.0 引入统一 JSON 配置文件（见 `assets/config.example.json`），�
   - 节点宽度按渲染文本估算：CJK 字符 10.4px、ASCII 字符 5.6px，加 28px 内边距，再由 `node_min_w` / `node_max_w` 夹取。长任务名不再溢出胶囊。
 - `wall_print_html`：打印画布 DPI（默认 96）、顶部横幅与底部图例高度、横幅底色与图例文案。
 - `phase_b`：切片页数（`pages`）、纸张规格（`paper` / `paper_size`）、横纵向（`orientation`）、切片带探测模式（`band_mode: "auto" | "manual"`）及上下边距补偿（`band_top_pad` / `band_bottom_pad`）、拼接搭接量（`overlap_units`）、页眉页脚模板与字体路径。
+  - `auto_pages`（默认 `false`）：由 `fit_width_mm` 与单页可打印宽反算页数，`pages` 只作为初始参考。手写的 `pages` 偏小会被自动纠正并在 stderr 打印 `auto pages A -> B`。
+  - `strict_verify`（默认 `false`）：`verify_pdf.py` 返回非 0 时由告警改为中断。开启前请先确认没有已知、已接受的边缘告警（例如切点处的孤立文字块）。
+  - `allow_shrink`（默认 `false`）：允许单页超宽时整幅缩小。**默认禁止**：缩放会让拼接总宽小于标注成品宽，属于印刷事故。开启后切片报告会在 `shrunk` 字段留下记录。
+  - `artifact_guard`：产物形态闸门，见下节。
+- `phase_b.artifact_guard`：形态断言参数。`enabled`（默认 `true`）、`drawings_spread`（默认 `0.05`，每页绘图对象数极差上限）、`min_font_pt`（默认 `6.0`，正文字号中位下限）、`max_cross_page_ratio`（可选，跨页依赖占比上限；留空只记录不拦截）。
 - `verify`：尺寸公差（`size_tol_mm`）、最低墨迹覆盖率（`min_ink_ratio`）、预览 DPI。
 - `output`：中间产物目录（`work_dir`）、最终输出目录（`out_dir`）、版本标签（`version_tag`）。
 

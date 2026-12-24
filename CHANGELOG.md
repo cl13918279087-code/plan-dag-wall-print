@@ -2,6 +2,37 @@
 
 本文件记录 `plan-dag-wall-print` 技能包的能力变更、修复与**能力回退**。
 
+## V1.2.3（2026-12-24）产物形态闸门
+
+修复来源：同一技能包在云端与本地交付出了两种不同产品形态（云端 11 页“分阶段重排展板” vs 本地 12 页“单张超宽图切片”），而旧版校验两者都判通过。根因是旧校验只看尺寸、墨量与占位符，不看“是不是同一张图的切片”。
+
+### 新增能力（P0）
+
+1. **产物形态断言**（`artifact_guard`）：每页绘图对象数极差 ≤5%、正文南号中位 ≥6 pt、禁止省略号截断任务名。
+2. **页数反算**（`--auto-pages` / `phase_b.auto_pages`）：用 `ceil(成品宽 / 单页可打印宽)` 取代手写页数，避免“页数不够→整幅缩小”。
+3. **超宽硬失败**：`split_wall_pdf.py` 单页切片超过可打印宽时 `exit 2` 并建议页数；新增 `--allow-shrink` 显式放行。
+4. **SKILL.md 硬条款**：唯一执行路径 + 产物五项验收 + `creator` / `subject` 指纹。
+
+### 新增能力（P1）
+
+5. **verify_pdf.py 四项新检查**：`--expect-drawings-stable`、`--min-font-pt`、`--forbid-ellipsis`、`--expect-product-width`（+`--product-tol`，默认 0.6 mm）。
+6. **跨页依赖守恒**：切片报告写 `cut_units`，pipeline 算跨页依赖占比写 `edge_coverage.json`；超过 `max_cross_page_ratio` 则报错。
+7. **PDF metadata 指纹**：`subject` 写 `product=<n>mm; edges=<n>`，`creator` 写 `plan-dag-wall-print/split_wall_pdf.py`。
+
+### 修复
+
+1. `split_wall_pdf.py` 的 PDF `title` 未过 `fmt()`，导致标题字面残留 `{project_name}`。
+2. `guard_manifest` / `verify_manifest` 会把每次重写的 `verify_json` / `probe_json` / `meta_json` 当成被篡改而阻塞重跑；现列入 `VOLATILE_ARTIFACTS` 跳过。
+3. manifest 的 `split_pages` 未考虑 `device_widths` 长度会导致页数不一致。
+4. Type3 字体被误判为“未嵌入”（Type3 字形轮廓就存在文件里），修正后不再产生 1000+ 条误告警。
+5. `pipeline.py` 的 `doctor` 输出与 manifest 的 `version` 常量仍为 `1.2.2`，与 `SKILL.md` 的 V1.2.3 不一致，易被当成旧版；现已统一为 `1.2.3`。
+
+### 行为变更（需注意）
+
+1. 单页超宽不再自动缩小。旧配置里因页数偏小而被静默缩放的产物，现在会直接失败。
+2. `--pages` 小于所需页数时，`--auto-pages` 会自动纠正而不是报错。
+3. `strict_verify` 默认仍为 `false`，保持向后兼容；开启前请先清掉已知边缘告警（如切点处孤立文字块超框）。
+
 ## V1.2.2（2026-12-22）稳健性与可追溯性修复
 
 修复来源：V1.2.1 验收测试 367 条用例中 36 条失败所归并的 8 类缺陷（D1–D8）。
