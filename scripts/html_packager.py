@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""V1.2.3 Phase A module: interactive DAG HTML and wall-print HTML packagers."""
+"""V1.2.4 Phase A module: interactive DAG HTML and wall-print HTML packagers."""
 import html
 import json
 from typing import Any, Dict

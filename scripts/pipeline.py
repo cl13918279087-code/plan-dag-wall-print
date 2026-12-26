@@ -76,7 +76,7 @@ def run_doctor(cfg: dict) -> int:
         suggestions.append("未找到中文字体，请安装微软雅黑 / 苹方 / Noto Sans CJK。")
 
     report = {
-        "version": "1.2.3",
+        "version": "1.2.4",
         "python": "%d.%d.%d" % sys.version_info[:3],
         "python_ok": py_ok,
         "browser": browser,
@@ -520,6 +520,10 @@ def main():
             if want_auto:
                 paper_w = {"A4": 297.0, "A3": 420.0, "A2": 594.0, "A1": 841.0}.get(
                     paper.upper(), 420.0)
+                # portrait: 纸张短边才是可打印宽度，需按 orientation 取短边
+                if str(pb.get("orientation", "landscape")).lower() == "portrait":
+                    paper_w = {"A4": 210.0, "A3": 297.0, "A2": 420.0, "A1": 594.0}.get(
+                        paper.upper(), 297.0)
                 avail_mm = paper_w - 2.0 * float(pb.get("side_mm", 4.0))
                 fit_for_pages = float(pb.get("fit_width_mm") or meta.get("page_w_mm") or 0.0)
                 if avail_mm > 0 and fit_for_pages > 0:
@@ -561,6 +565,9 @@ def main():
 
         size_map = {"A4": "297x210", "A3": "420x297", "A2": "594x420", "A1": "841x594"}
         sz = pb.get("paper_size") or size_map.get(paper.upper(), "420x297")
+        if str(pb.get("orientation", "landscape")).lower() == "portrait" and "x" in sz:
+            _w, _h = sz.split("x", 1)
+            sz = "%sx%s" % (_h, _w)  # portrait: expect short side first
         hdr_mm = pb.get("header_height_mm")
         cmd_v = [
             py, os.path.join(scripts_dir, "verify_pdf.py"),
@@ -656,7 +663,7 @@ def main():
     input_sha = compute_file_sha256(cfg.get("input", {}).get("source"))
     config_sha = config_fingerprint(cfg)
     manifest = {
-        "version": "1.2.3",
+        "version": "1.2.4",
         "stage": args.stage,
         "generated_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "project": proj,

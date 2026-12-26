@@ -145,7 +145,7 @@ def main():
     ap.add_argument("--manifest", default=None, help="manifest used for artifact list/sha")
     ap.add_argument("--preview-dir", default=None)
     ap.add_argument("--preview-dpi", type=int, default=90)
-    # ---- V1.2.3 artifact-form guards (P0/P1) ----
+    # ---- V1.2.4 artifact-form guards (P0/P1) ----
     ap.add_argument("--expect-drawings-stable", type=float, default=None, metavar="TOL",
                     help="fail when the per-page drawing count spread exceeds TOL "
                          "(e.g. 0.05). Multiple re-laid-out pages cannot pass this; one "
@@ -314,7 +314,7 @@ def main():
             doc[i].get_pixmap(dpi=a.preview_dpi).save(fp)
             print("  preview", fp)
 
-    # ---- V1.2.3: artifact-form guards ----
+    # ---- V1.2.4: artifact-form guards ----
     if missing_label_pages:
         bad.append("%d/%d pages missing the page label (pages %s)"
                    % (len(missing_label_pages), doc.page_count,

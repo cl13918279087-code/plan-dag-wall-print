@@ -1,5 +1,5 @@
 {
-  "version": "1.2.1",
+  "version": "1.2.4",
   "project": {
     "name": "新一代信贷系统建设项目",
     "prefix": "xin_xindai",
@@ -75,14 +75,19 @@
       "dash": "2,2",
       "completed_fill": "#DC2626",
       "completed_stroke": "#991B1B"
-    }
+    },
+    "node_scale": 1.0,
+    "row_gap": 18,
+    "node_radius": null,
+    "node_fixed_w": null,
+    "band_pad_x": 24
   },
   "wall_print_html": {
     "dpi": 96,
     "banner_height": 76,
     "legend_height": 54,
     "banner_bg": "#1E3A5F",
-    "legend_text": "实线：同日依赖 ｜ 虚线：跨日依赖 ｜ 左侧红圈：贴红旗/打钩标记进度 ｜ 橙色虚线胶囊：沙盘演练任务 ｜ 蓝色双框胶囊：摘要汇总项 ｜ 建议按矢量等比放大喷绘"
+    "legend_text": "实线：同日依赖 ｜ 虚线：跨日依赖 ｜ 左侧红圈：贴红旗/打钩标记进度 ｜ 橙色虚线框：沙盘演练任务 ｜ 蓝色双框：摘要汇总项 ｜ 建议按矢量等比放大喷绘"
   },
   "phase_b": {
     "pages": 18,
@@ -116,7 +121,7 @@
       "subtitle": "{subtitle}",
       "label": "第 {i} 幅 / 共 {n} 幅",
       "note": "区间 {u0:.0f}–{u1:.0f} ({pct}%)",
-      "legend": "图例：同日实线 / 跨日虚线 / 胶囊左侧红圈贴红旗"
+      "legend": "图例：同日实线 / 跨日虚线 / 左侧红圈贴红旗标记进度 / 橙色虚线框为沙盘演练 / 蓝色双框为摘要汇总"
     },
     "footer": {
       "left": "← 接第 {prev} 幅",

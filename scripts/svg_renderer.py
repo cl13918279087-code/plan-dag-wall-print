@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""V1.2.3 Phase A module: XML-escaped SVG builder for interactive and wall-print views."""
+"""V1.2.4 Phase A module: XML-escaped SVG builder for interactive and wall-print views."""
 import datetime as dt
 import html
 import math
@@ -33,6 +33,12 @@ def build_svg(payload: Dict[str, Any], cfg: Dict[str, Any], wall_mode: bool) -> 
     ch = payload["canvas_h"]
 
     lcfg = cfg.get("dag_layout", {})
+    nscale = float(lcfg.get("node_scale", 1.0) or 1.0)
+    nradius = lcfg.get("node_radius")
+    try:
+        nradius = None if nradius in (None, "", "auto") else float(nradius)
+    except (TypeError, ValueError):
+        nradius = None
     wcfg = cfg.get("wall_print_html", {})
     pcfg = cfg.get("project", {})
     rf = lcfg.get("red_flag", {})
@@ -158,7 +164,7 @@ def build_svg(payload: Dict[str, Any], cfg: Dict[str, Any], wall_mode: bool) -> 
     # Nodes
     for t in payload["tasks"]:
         x, y, w, h = t["x"], t["y"] + top_off, t["w"], t["h"]
-        rx = h / 2.0
+        rx = nradius if nradius is not None else h / 2.0
         parts.append(
             f'<g class="node" data-uid="{esc_xml(t["uid"])}" data-code="{esc_xml(t["code"])}" '
             f'data-name="{esc_xml(t["name"])}" data-dept="{esc_xml(t["dept"])}" data-sys="{esc_xml(t["sys"])}" '
@@ -184,13 +190,13 @@ def build_svg(payload: Dict[str, Any], cfg: Dict[str, Any], wall_mode: bool) -> 
                 f'<rect x="{x+4}" y="{y+4}" width="{w-8}" height="{h-8}" rx="{max(2.0, rx-4)}" ry="{max(2.0, rx-4)}" '
                 f'fill="none" stroke="{sm_inner}" stroke-width="1.2" />'
             )
-            badge_w = 30 + 11 * max(0, len(sm_badge) - 2)
+            badge_w = (30 + 11 * max(0, len(sm_badge) - 2)) * nscale
             bx = x + w - badge_w - 8
             parts.append(
                 f'<rect x="{bx}" y="{y-9}" width="{badge_w}" height="17" rx="8.5" fill="{sm_badge_fill}" />'
             )
             parts.append(
-                f'<text x="{bx+badge_w/2}" y="{y+3}" font-size="9.5" font-weight="700" '
+                f'<text x="{bx+badge_w*nscale/2}" y="{y+3*nscale}" font-size="{9.5*nscale:g}" font-weight="700" '
                 f'fill="{sm_badge_text}" text-anchor="middle">{esc_xml(sm_badge)}</text>'
             )
         elif is_sandbox:
@@ -199,21 +205,21 @@ def build_svg(payload: Dict[str, Any], cfg: Dict[str, Any], wall_mode: bool) -> 
                 f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" ry="{rx}" '
                 f'fill="{sb_fill}" stroke="{sb_stroke}" stroke-width="1.8" stroke-dasharray="{sb_dash}" />'
             )
-            badge_w = 34 + 11 * max(0, len(sb_badge) - 2)
+            badge_w = (34 + 11 * max(0, len(sb_badge) - 2)) * nscale
             bx = x + w - badge_w - 8
             parts.append(
-                f'<rect x="{bx}" y="{y-9}" width="{badge_w}" height="17" rx="8.5" '
+                f'<rect x="{bx}" y="{y-9*nscale}" width="{badge_w*nscale}" height="{17*nscale}" rx="{8.5*nscale}" '
                 f'fill="{sb_badge_fill}" />'
             )
             parts.append(
-                f'<text x="{bx+badge_w/2}" y="{y+3}" font-size="9.5" font-weight="700" '
+                f'<text x="{bx+badge_w*nscale/2}" y="{y+3*nscale}" font-size="{9.5*nscale:g}" font-weight="700" '
                 f'fill="{sb_badge_text}" text-anchor="middle">{esc_xml(sb_badge)}</text>'
             )
         if rf_enabled:
             is_done = t.get("status") in ("done", "completed", "finished")
             fill_c = rf_done_fill if is_done else rf_fill
             parts.append(
-                f'<circle cx="{x+18}" cy="{y+h/2}" r="{rf_r}" fill="{fill_c}" '
+                f'<circle cx="{x+18*nscale}" cy="{y+h/2}" r="{rf_r*nscale}" fill="{fill_c}" '
                 f'stroke="{rf_stroke}" stroke-width="1.2" stroke-dasharray="{rf_dash}" />'
             )
             text_shift = 8.0
@@ -224,9 +230,39 @@ def build_svg(payload: Dict[str, Any], cfg: Dict[str, Any], wall_mode: bool) -> 
             name_color = sb_text
         else:
             name_color = "#1E293B"
-        parts.append(f'<text x="{cx}" y="{y+17}" font-size="11" font-weight="700" fill="#0F172A" text-anchor="middle">{esc_xml(t["code"])}</text>')
-        parts.append(f'<text x="{cx}" y="{y+32}" font-size="10.2" fill="{name_color}" text-anchor="middle">{esc_xml(t["name"])}</text>')
-        parts.append(f'<text x="{cx}" y="{y+46}" font-size="9.2" fill="#475569" text-anchor="middle">{esc_xml(t["time_range"])}</text>')
+        # 文本可用区：左让开红圈，右留 8 单位内边距（nscale=1 且单行时与原版等价）
+        if rf_enabled:
+            _lf = x + 18 * nscale + rf_r * nscale + 6.0
+        else:
+            _lf = x + 8.0 * nscale
+        _rt = x + w - 9.0 * nscale
+        _aw = max(40.0 * nscale, _rt - _lf - 3.0 * nscale)
+        cx = (_lf + _rt) / 2.0
+
+        def _wrap_name(s, aw):
+            lines, cur, cw = [], "", 0.0
+            for ch in str(s):
+                wch = (10.4 if ord(ch) > 0x2E80 else 5.9) * nscale
+                if cur and cw + wch > aw:
+                    lines.append(cur)
+                    cur, cw = ch, wch
+                else:
+                    cur += ch
+                    cw += wch
+            if cur:
+                lines.append(cur)
+            return lines or [""]
+
+        _lines = _wrap_name(t["name"], _aw)
+        _k = len(_lines)
+        _top = max(0.0, (h - (46.0 + 13.0 * (_k - 1)) * nscale) / 2.0 - 4.0)
+        _ly1 = y + _top + 17 * nscale
+        _ly3 = y + _top + (32.0 + 13.0 * (_k - 1) + 14.0) * nscale
+        parts.append(f'<text x="{cx}" y="{_ly1}" font-size="{11 * nscale:g}" font-weight="700" fill="#0F172A" text-anchor="middle">{esc_xml(t["code"])}</text>')
+        for _i, _ln in enumerate(_lines):
+            _ly = y + _top + (32.0 + 13.0 * _i) * nscale
+            parts.append(f'<text x="{cx}" y="{_ly}" font-size="{10.2 * nscale:g}" fill="{name_color}" text-anchor="middle">{esc_xml(_ln)}</text>')
+        parts.append(f'<text x="{cx}" y="{_ly3}" font-size="{9.2 * nscale:g}" fill="#475569" text-anchor="middle">{esc_xml(t["time_range"])}</text>')
         parts.append("</g>")
 
     if wall_mode:

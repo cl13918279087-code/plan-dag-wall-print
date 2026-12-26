@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""V1.2.3 Phase A module: task ingestion, column validation, datetime & year normalization."""
+"""V1.2.4 Phase A module: task ingestion, column validation, datetime & year normalization."""
 import csv
 import datetime as dt
 import json

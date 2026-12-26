@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""V1.2.3 Phase A module: DAG edge normalization and strict time-staggered layout."""
+"""V1.2.4 Phase A module: DAG edge normalization and strict time-staggered layout."""
 import datetime as dt
 import math
 from typing import Any, Dict, List, Tuple
@@ -11,7 +11,11 @@ def layout_dag(tasks: List[Dict[str, Any]], cfg: Dict[str, Any]) -> Tuple[Dict[s
     day_gap_x = float(lcfg.get("day_gap_x", 96))
     col_gap_x = float(lcfg.get("col_gap_x", 48))
     node_h = float(lcfg.get("node_h", 54))
+    node_scale = float(lcfg.get("node_scale", 1.0) or 1.0)
+    row_gap = float(lcfg.get("row_gap", 18.0) or 0.0)
     min_w = float(lcfg.get("node_min_w", 240))
+    fixed_w = lcfg.get("node_fixed_w")
+    fixed_w = None if fixed_w in (None, "", "auto", 0) else float(fixed_w)
     max_w = float(lcfg.get("node_max_w", 460))
     palette = lcfg.get("day_palette") or ["#F8FAFC", "#F3F7FC", "#F7FAF8"]
 
@@ -80,14 +84,15 @@ def layout_dag(tasks: List[Dict[str, Any]], cfg: Dict[str, Any]) -> Tuple[Dict[s
         # Width by rendered text: CJK glyphs are ~10.2px at the 10.2px font size,
         # ASCII ~5.6px. Counting every char as 7.2 overflowed long Chinese names.
         def _text_w(s: str) -> float:
-            return sum(10.4 if ord(c) > 0x2E80 else 5.6 for c in s)
+            # node_scale 放大节点时，文本宽度估算同比放大，避免长名字被挤爆。
+            return sum(10.4 if ord(c) > 0x2E80 else 5.6 for c in s) * node_scale
 
         need = max(
-            _text_w(t["name"]) + 28,
-            _text_w(t["code"]) + 28,
-            _text_w(t["time_range"]) + 28,
+            _text_w(t["name"]) + 28 * node_scale,
+            _text_w(t["code"]) + 28 * node_scale,
+            _text_w(t["time_range"]) + 28 * node_scale,
         )
-        w = max(min_w, min(max_w, need))
+        w = fixed_w if fixed_w else max(min_w, min(max_w, need))
         t["w"] = round(w, 1)
         t["h"] = node_h
 
@@ -97,11 +102,11 @@ def layout_dag(tasks: List[Dict[str, Any]], cfg: Dict[str, Any]) -> Tuple[Dict[s
         buckets = day_buckets[d]
         for hhmm in sorted(buckets.keys()):
             items = sorted(buckets[hhmm], key=lambda x: (x["end_ts"], x["code"]))
-            col_h = len(items) * node_h + max(0, len(items) - 1) * 18
+            col_h = len(items) * node_h + max(0, len(items) - 1) * row_gap
             if col_h > max_col_h:
                 max_col_h = col_h
 
-    band_pad_x = 24.0
+    band_pad_x = float(lcfg.get("band_pad_x", 24.0) or 24.0)
     band_top_pad = 78.0
     content_h = max(360.0, max_col_h)
 
@@ -119,12 +124,12 @@ def layout_dag(tasks: List[Dict[str, Any]], cfg: Dict[str, Any]) -> Tuple[Dict[s
         for hhmm in hhmms:
             items = sorted(buckets[hhmm], key=lambda x: (x["end_ts"], x["code"]))
             col_w = max(it["w"] for it in items)
-            col_h = len(items) * node_h + max(0, len(items) - 1) * 18
+            col_h = len(items) * node_h + max(0, len(items) - 1) * row_gap
             y_start = band_top_pad + (content_h - col_h) / 2.0
 
             for idx, it in enumerate(items):
                 it["x"] = round(x_cur, 1)
-                it["y"] = round(y_start + idx * (node_h + 18.0), 1)
+                it["y"] = round(y_start + idx * (node_h + row_gap), 1)
                 if it["start_ts"] < prev_max_start_ts:
                     print(f"[warn] out-of-order start_ts on {it['uid']} ({it['start_str']})")
             prev_max_start_ts = max(prev_max_start_ts, max(it["start_ts"] for it in items))

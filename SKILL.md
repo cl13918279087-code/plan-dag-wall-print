@@ -1,16 +1,23 @@
 ---
 name: plan-dag-wall-print
 display_name: 投产计划关键任务依赖图上墙打印
-description: "从投产计划/任务清单出发，编排为按开始时间严格横向错位的交互式 DAG 依赖图 HTML，再拆分为可上墙拼接打印的多页矢量 PDF，并可派生带出血的整幅单页印刷稿与《印制交稿说明》PDF/MD。V1.2.3 在 V1.2.2 基础上新增产物形态守卫：切片形态断言（绘图对象稳定性 / 字号下限 / 禁止省略号）、单页超宽硬失败（需 --allow-shrink 显式放行）、页数按成品宽反算、跨页依赖守恒统计，并在 PDF 元数据写入 product=<n>mm 与 creator 指纹。"
+description: "从投产计划/任务清单出发，编排为按开始时间严格横向错位的交互式 DAG 依赖图 HTML，再拆分为可上墙拼接打印的多页矢量 PDF，并可派生带出血的整幅单页印刷稿与《印制交稿说明》PDF/MD。V1.2.4 新增节点框形态参数（node_scale / row_gap / node_radius / node_fixed_w / band_pad_x）、名称自动换行、纵向分幅（orientation=portrait）支持。V1.2.3 在 V1.2.2 基础上新增产物形态守卫：切片形态断言（绘图对象稳定性 / 字号下限 / 禁止省略号）、单页超宽硬失败（需 --allow-shrink 显式放行）、页数按成品宽反算、跨页依赖守恒统计，并在 PDF 元数据写入 product=<n>mm 与 creator 指纹。"
 author: li.chen56@gientech.com
 department: BUCON
-Version: V1.2.3
+Version: V1.2.4
 Usage_scope: 云端本地都能使用
 ---
 
-# plan-dag-wall-print (V1.2.2)
+# plan-dag-wall-print (V1.2.4)
 
 一条参数化、契约化、可复用的流水线，覆盖 **计划 → DAG 图 → 上墙 PDF → 整幅印制交稿**。
+
+## V1.2.4 新增（详见 CHANGELOG.md）
+
+1. **节点框形态可调**：`dag_layout.node_scale`（字号/内边距/角标等比）、`row_gap`（列内行距）、`node_radius`（固定圆角，默认仍为胶囊 h/2）、`node_fixed_w`（所有框统一宽度，默认 null 走自适应）、`band_pad_x`（列内左右留白，默认 24）。
+2. **任务名称自动换行**：名称超出框内可用宽度时逐字折行，排版区避开左侧红圈与框右缘，行数自适应并整体垂直居中；未触发换行时与旧输出等价。
+3. **纵向分幅支持**：`phase_b.orientation = "portrait"` 时 `auto_pages` 按纸张短边算可用宽、`verify_pdf` 期望尺寸自动交换宽高。
+4. **图例文案**：模板图例去掉「胶囊」表述，改为「橙色虚线框 / 蓝色双框」。
 
 ## V1.2.2 修复与新增（详见 CHANGELOG.md）
 

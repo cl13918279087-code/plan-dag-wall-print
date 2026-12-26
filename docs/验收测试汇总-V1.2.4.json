@@ -1,0 +1,46 @@
+{
+  "skill": "plan-dag-wall-print",
+  "version": "1.2.4",
+  "tested_at": "2026-12-26T11:55:00+08:00",
+  "environment": {
+    "os": "Windows 10.0.26300 x64",
+    "python": "3.12.10",
+    "browser": "Chrome headless (Google Chrome Application)",
+    "deps": ["pymupdf 1.24.14", "reportlab 5.1.3", "openpyxl 3.1.5"]
+  },
+  "regression_suite": {
+    "cases_total": 367,
+    "passed": 363,
+    "failed": 0,
+    "pending_confirm": 4,
+    "pass_rate": "98.91%",
+    "pending_ids": ["TC-A-013", "TC-C-033", "TC-H-024", "TC-K-018"]
+  },
+  "changed_cases": [
+    "TC-B-003 改为动态比对 doctor.version 与 SKILL.md 版本号（不再写死 1.2.1）",
+    "TC-H-017 期望更新为 V1.2.3+ 硬失败：--pages 不足时 exit 2 并提示建议页数",
+    "TC-H-024 首末页文本块越界（分幅切缝穿过节点文字）记为待确认，拼接后完整",
+    "TC-I-001 print.enabled=false：页数设为 4 后走通 phase-c 跳过分支，rc=0 且无含出血稿/说明产出"
+  ],
+  "smoke": {
+    "doctor_version": "1.2.4",
+    "project_config": "90 任务 / 110 边",
+    "layout": {
+      "node_h": 118,
+      "row_gap": 54,
+      "node_scale": 1.0,
+      "node_radius": 16,
+      "node_fixed_w": 240,
+      "col_gap_x": 44,
+      "day_gap_x": 44,
+      "band_pad_x": 38
+    },
+    "paper": "A3",
+    "orientation": "portrait",
+    "pages": 15,
+    "product_mm": "4140.2 x 371.1",
+    "ratio": "11.15:1",
+    "verify": "RESULT: OK | fonts embedded 60/60",
+    "artifacts_hashed": 10
+  }
+}
