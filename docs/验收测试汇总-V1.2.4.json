@@ -6,7 +6,11 @@
     "os": "Windows 10.0.26300 x64",
     "python": "3.12.10",
     "browser": "Chrome headless (Google Chrome Application)",
-    "deps": ["pymupdf 1.24.14", "reportlab 5.1.3", "openpyxl 3.1.5"]
+    "deps": [
+      "pymupdf 1.24.14",
+      "reportlab 5.1.3",
+      "openpyxl 3.1.5"
+    ]
   },
   "regression_suite": {
     "cases_total": 367,
@@ -14,7 +18,12 @@
     "failed": 0,
     "pending_confirm": 4,
     "pass_rate": "98.91%",
-    "pending_ids": ["TC-A-013", "TC-C-033", "TC-H-024", "TC-K-018"]
+    "pending_ids": [
+      "TC-A-013",
+      "TC-C-033",
+      "TC-H-024",
+      "TC-K-018"
+    ]
   },
   "changed_cases": [
     "TC-B-003 改为动态比对 doctor.version 与 SKILL.md 版本号（不再写死 1.2.1）",
@@ -42,5 +51,21 @@
     "ratio": "11.15:1",
     "verify": "RESULT: OK | fonts embedded 60/60",
     "artifacts_hashed": 10
+  },
+  "targeted_acceptance": {
+    "cases": 58,
+    "passed": 57,
+    "pending": 0,
+    "failed": 1,
+    "pass_rate": "98.3%",
+    "modules": [
+      "N 节点框形态参数 16",
+      "O 名称自动换行 12",
+      "P 纵向分幅与 A3 打印 10",
+      "Q 版本一致性与发布物 10",
+      "R 真实交付产物复核 10"
+    ],
+    "open_defect": "TC-O-006 node_h 偏小时多行名称块越出框底（轻微，建议 V1.2.5 修复）",
+    "report": "docs/数字员工模板上线测试报告_投产计划关键任务展板规划师-v1.2.4-BUCON.xlsx"
   }
 }
